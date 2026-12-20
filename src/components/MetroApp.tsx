@@ -6,6 +6,7 @@ import "./timeCapsule.css";
 import "./metro.css";
 import { loadMetro, kmOpenBySystem, stationKey, stationByKey, type MetroData } from "@/lib/metro";
 import { setBasemap, type Basemap } from "./towerMap";
+import { trackCredit } from "./mapCredit";
 import { createMetroMap, addMetroLayers, setMetroYear, setSystemDots, setSelectedStation, SYSTEM_ZOOM, NEW_COLOR } from "./metroMap";
 import { STRUCT_ZOOM } from "./metroStructures";
 import MetroYears from "./MetroYears";
@@ -55,11 +56,12 @@ export default function MetroApp() {
   useEffect(() => {
     if (!mapEl.current || mapRef.current) return;
     const map = createMetroMap(mapEl.current, WORLD.center, WORLD.zoom);
+    const untrack = trackCredit(map);   // phones: buttons sit above the open credit line
     mapRef.current = map;
     map.on("load", () => setMapReady(true));
     const check = () => { setZoomedOut(map.getZoom() < SYSTEM_ZOOM); setCloseIn(map.getZoom() >= STRUCT_ZOOM); };
     map.on("zoomend", check);
-    return () => { map.remove(); mapRef.current = null; };
+    return () => { untrack(); map.remove(); mapRef.current = null; };
   }, []);
 
   // basemap: vector map or satellite, shared with the tower map's choice

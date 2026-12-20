@@ -25,7 +25,10 @@ export interface HistStates {
   built: string; count: number; neutral: string; cellKm2: number;
   slug: string[]; name: string[]; type: string[]; start: (number | null)[]; end: (number | null)[];
   colour: string[]; fb: number[]; first: (number | null)[]; last: (number | null)[]; peak: number[]; peakYear: (number | null)[];
-  capitals: [string, number, number, number, number][][]; alt: string[][]; wiki: string[];
+  capitals: [string, number, number, number, number][][];
+  /** in states.json (read by the state pages at build time); the map loads states-core.json without them, and the
+   * search box fetches `alt` from states-alt.json when first used (loadAltNames) */
+  alt?: string[][]; wiki?: string[];
 }
 export interface Caption { y: number; m?: number; s: number; t: string; x: string; u?: string }
 export interface Chunk {
@@ -70,10 +73,18 @@ let indexP: Promise<HistIndex> | null = null;
 let statesP: Promise<HistStates> | null = null;
 let geoP: Promise<Geo> | null = null;
 export const loadIndex = () => (indexP ??= fetchJson<HistIndex>("/history/index.json"));
-export const loadStates = () => (statesP ??= fetchJson<HistStates>("/history/states.json"));
+// states-core.json is states.json less the other names and Wikipedia titles, about half its size (scripts/client-data.mjs)
+export const loadStates = () => (statesP ??= fetchJson<HistStates>("/history/states-core.json"));
+let altP: Promise<string[][]> | null = null;
+/** Every state's other names (native, other spellings, Cliopatria's), for the search box: fetched the first time it is used. */
+export function loadAltNames(): Promise<string[][]> {
+  if (!altP) { altP = fetchJson<{ alt: string[][] }>("/history/states-alt.json").then(j => j.alt); altP.catch(() => { altP = null; }); }
+  return altP;
+}
 
 /** geo.bin: "CHG1" or "CHG2", N, Q, then dx and dy as delta-coded i32 split into byte planes; CHG2 adds a byte per cell, the share of it that is land. */
-export const loadGeo = () => (geoP ??= fetchBin("/history/geo.bin").then(buf => {
+// geo-map.bin: geo.bin with the centres to 76 m rather than 19 m, about a fifth smaller (scripts/client-data.mjs)
+export const loadGeo = () => (geoP ??= fetchBin("/history/geo-map.bin").then(buf => {
   const dv = new DataView(buf);
   const magic = dv.getUint32(0, true);
   if (magic !== 0x31474843 && magic !== 0x32474843) throw new Error("geo.bin: bad magic");
