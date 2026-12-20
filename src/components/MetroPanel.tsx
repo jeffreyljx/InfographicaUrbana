@@ -36,7 +36,10 @@ const LinePill = ({ l, onClick }: { l: MetroLine; onClick?: () => void }) => (
   </button>
 );
 
-function Where({ d, s, onPick }: { d: MetroData; s: MetroSystem; onPick: (p: MetroPick) => void }) {
+/** A band of colours side by side, equal widths: the panel head of a station (its lines) or a system (its first 12 lines). */
+const bands = (cs: string[]) => `linear-gradient(90deg, ${cs.map((c, k) => `${c} ${k * 100 / cs.length}% ${(k + 1) * 100 / cs.length}%`).join(", ")})`;
+
+function Where({ s, onPick }: { s: MetroSystem; onPick: (p: MetroPick) => void }) {
   return (
     <p className="where">
       <button className="link m-sys" onClick={() => onPick({ kind: "system", i: s.i })}>{s.name}</button> · <span className="place">{s.city}</span>, <span className="place">{s.country}</span>
@@ -59,13 +62,13 @@ function StationView({ d, st, year, onPick, share }: { d: MetroData; st: MetroSt
   }, [d, st.sys, st.i]);
   return (
     <>
-      <div className="m-head station" style={{ background: `linear-gradient(90deg, ${lines.map(({ l }, k) => `${l.colour} ${k * 100 / lines.length}% ${(k + 1) * 100 / lines.length}%`).join(", ")})` }}>
+      <div className="m-head station" style={{ background: bands(lines.map(({ l }) => l.colour)) }}>
         <span className="m-kind">{inter ? "Interchange station" : "Station"}</span>
       </div>
       <div className="body">
         <h1>{stationLabel(st)}</h1>
         {st.en && st.name !== st.en && <p className="m-local" lang="">{st.name}</p>}
-        <Where d={d} s={s} onPick={onPick} />
+        <Where s={s} onPick={onPick} />
         {!openNow && (
           <p className="m-note">{st.firstYear > year ? `Not open yet in ${year}: the first line reaches it in ${st.firstYear}.` : `Closed by ${year}.`}</p>
         )}
@@ -152,7 +155,7 @@ function LineView({ d, l, year, onPick, share }: { d: MetroData; l: MetroLine; y
       <div className="body">
         <h1>{l.name}</h1>
         {l.local && <p className="m-local">{l.local}</p>}
-        <Where d={d} s={s} onPick={onPick} />
+        <Where s={s} onPick={onPick} />
         {l.openYear > year && <p className="m-note">Not open yet in {year}: it opens in {l.openYear}.</p>}
         {l.closeYear <= year && <p className="m-note">Closed in {l.closeYear}.</p>}
         <dl className="facts m-facts">
@@ -202,7 +205,7 @@ function SystemView({ d, s, year, onPick, share }: { d: MetroData; s: MetroSyste
   const openLines = lines.filter(l => l.openYear <= year && l.closeYear > year).length;
   return (
     <>
-      <div className="m-head" style={{ background: `linear-gradient(90deg, ${lines.slice(0, 12).map((l, k, a) => `${l.colour} ${k * 100 / a.length}% ${(k + 1) * 100 / a.length}%`).join(", ")})` }}>
+      <div className="m-head" style={{ background: bands(lines.slice(0, 12).map(l => l.colour)) }}>
         <span className="m-kind">Metro system</span>
       </div>
       <div className="body">

@@ -140,7 +140,7 @@ export default function MetroApp() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady || !data || year === null || layersAdded.current) return;
-    addMetroLayers(map, data, kmOpenBySystem(data, year), year, {
+    addMetroLayers(map, data, kmBySys, year, {
       onStation: i => setPick({ kind: "station", i }),
       onLine: i => setPick({ kind: "line", i }),
       onSystem: i => { setPick({ kind: "system", i }); fly({ kind: "system", i }, data); },
@@ -149,11 +149,12 @@ export default function MetroApp() {
     if (pick) fly(pick, data, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mapReady, data, year]);
+  const selLine = pick?.kind === "line" ? pick.i : null;
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !layersAdded.current || year === null) return;
-    setMetroYear(map, year, pick?.kind === "line" ? pick.i : null);
-  }, [mapReady, data, year, pick]);
+    setMetroYear(map, year, selLine);
+  }, [mapReady, data, year, selLine]);
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !layersAdded.current || !data) return;

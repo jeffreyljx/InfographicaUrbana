@@ -2,7 +2,7 @@
 import type { Feature, FeatureCollection, Geometry, Point } from "geojson";
 import { Popup, type Map as MLMap, type GeoJSONSource, type ExpressionSpecification, type MapMouseEvent } from "maplibre-gl";
 import { registerOwnLayer } from "./basemap";
-import type { MetroData } from "@/lib/metro";
+import { stationLabel, type MetroData } from "@/lib/metro";
 
 /* Station structures and exits on the /metro map, zoomed in: each line's station box in the line's colour, halls and
  * concourses, underground passages, and lettered exits. They come from OpenStreetMap (planet of 15 Oct 2026), packed
@@ -18,7 +18,6 @@ import type { MetroData } from "@/lib/metro";
 
 /** structures show from this zoom (and are fetched just before it) */
 export const STRUCT_ZOOM = 14;
-const INK = "#2B1D17";
 
 type Pt = [number, number];
 export interface StructureFile {
@@ -74,7 +73,22 @@ function features(d: MetroData): FeatureCollection {
   return { type: "FeatureCollection", features: out };
 }
 
-const LAYERS = ["metro-st-area", "metro-st-area-line", "metro-st-area-approx", "metro-st-path", "metro-st-path-approx", "metro-st-box", "metro-st-box-line", "metro-st-box-approx", "metro-st-exit-dot", "metro-st-exit"];
+/** what each structure layer draws (setStructureYear adds "open in the chosen year" to it) */
+const kind = (k: string): ExpressionSpecification => ["==", ["get", "k"], k];
+const FILTER: Record<string, ExpressionSpecification> = {
+  "metro-st-area": kind("area"),
+  "metro-st-area-line": ["all", kind("area"), ["!=", ["get", "a"], 1]],
+  "metro-st-area-approx": ["all", kind("area"), ["==", ["get", "a"], 1]],
+  "metro-st-path": ["all", kind("path"), ["==", ["get", "a"], 0]],
+  "metro-st-path-approx": ["all", kind("path"), ["==", ["get", "a"], 1]],
+  "metro-st-box": kind("box"),
+  "metro-st-box-line": ["all", kind("box"), ["==", ["get", "a"], 0]],
+  "metro-st-box-approx": ["all", kind("box"), ["==", ["get", "a"], 1]],
+  "metro-st-exit-dot": ["all", kind("exit"), ["==", ["get", "r"], ""]],
+  "metro-st-exit": ["all", kind("exit"), ["!=", ["get", "r"], ""]],
+};
+/** a station, line or structure open in `year` (features carry y, the year it opened, and x, the year it closed) */
+export const openIn = (year: number): ExpressionSpecification => ["all", ["<=", ["get", "y"], year], [">", ["get", "x"], year]];
 /** exits are blue, smooth-cornered squares: plain where OpenStreetMap gives the exit no label, with the label in white */
 const EXIT_BLUE = "#1F63D0";
 /** a rounded square, drawn as a signed-distance image so its colour can be set per layer; its middle stretches, so a
@@ -95,51 +109,51 @@ const BADGE_OPTS = (() => {
   const lo = BADGE_IN + BADGE_R, hi = BADGE_N - BADGE_IN - BADGE_R, c0 = BADGE_IN + 2, c1 = BADGE_N - BADGE_IN - 2;
   return { sdf: true, pixelRatio: 2, stretchX: [[lo, hi]] as [number, number][], stretchY: [[lo, hi]] as [number, number][], content: [c0, c0, c1, c1] as [number, number, number, number] };
 })();
-for (const id of LAYERS) registerOwnLayer(id);
+for (const id in FILTER) registerOwnLayer(id);
 /** layers a click on opens the station they belong to */
 export const STRUCT_CLICK = ["metro-st-exit", "metro-st-exit-dot", "metro-st-box"];
 
-const fadeIn = (to: number): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], STRUCT_ZOOM, 0, STRUCT_ZOOM + 0.6, to];
+const fadeIn = (to: number | ExpressionSpecification): ExpressionSpecification => ["interpolate", ["linear"], ["zoom"], STRUCT_ZOOM, 0, STRUCT_ZOOM + 0.6, to];
 
 /** Add the structure layers under the station bubbles (exits above them), and fetch structures as the view moves. */
 export function addStructureLayers(map: MLMap, d: MetroData) {
   map.addSource("metro-structures", { type: "geojson", data: { type: "FeatureCollection", features: [] }, tolerance: 0.1 });
   const below = "metro-stations";
   map.addLayer({
-    id: "metro-st-area", type: "fill", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: ["==", ["get", "k"], "area"],
+    id: "metro-st-area", type: "fill", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: FILTER["metro-st-area"],
     // an estimated concourse (guessed around the exits) is lighter than a mapped hall
-    paint: { "fill-color": ["get", "c"], "fill-opacity": ["interpolate", ["linear"], ["zoom"], STRUCT_ZOOM, 0, STRUCT_ZOOM + 0.6, ["case", ["==", ["get", "a"], 1], 0.14, 0.3]] },
+    paint: { "fill-color": ["get", "c"], "fill-opacity": fadeIn(["case", ["==", ["get", "a"], 1], 0.14, 0.3]) },
   }, below);
   map.addLayer({
-    id: "metro-st-area-line", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: ["all", ["==", ["get", "k"], "area"], ["!=", ["get", "a"], 1]],
+    id: "metro-st-area-line", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: FILTER["metro-st-area-line"],
     paint: { "line-color": ["get", "c"], "line-width": 0.8, "line-opacity": fadeIn(0.6) },
   }, below);
   map.addLayer({
-    id: "metro-st-area-approx", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: ["all", ["==", ["get", "k"], "area"], ["==", ["get", "a"], 1]],
+    id: "metro-st-area-approx", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: FILTER["metro-st-area-approx"],
     paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.7, 18, 1.4], "line-opacity": fadeIn(0.8), "line-dasharray": [2, 1.5] },
   }, below);
   map.addLayer({
-    id: "metro-st-path", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.8, filter: ["all", ["==", ["get", "k"], "path"], ["==", ["get", "a"], 0]],
+    id: "metro-st-path", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.8, filter: FILTER["metro-st-path"],
     layout: { "line-cap": "round", "line-join": "round" },
     // about 6 m wide on the ground at every zoom
     paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["exponential", 2], ["zoom"], 14.8, 2, 19, 36], "line-opacity": 0.45 },
   }, below);
   // an estimated passage (an exit joined to its station in a straight line): thinner and dashed, like an approximate box
   map.addLayer({
-    id: "metro-st-path-approx", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.8, filter: ["all", ["==", ["get", "k"], "path"], ["==", ["get", "a"], 1]],
+    id: "metro-st-path-approx", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.8, filter: FILTER["metro-st-path-approx"],
     layout: { "line-join": "round" },
     paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["exponential", 2], ["zoom"], 14.8, 1, 19, 14], "line-opacity": 0.55, "line-dasharray": [1.2, 0.8] },
   }, below);
   map.addLayer({
-    id: "metro-st-box", type: "fill", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: ["==", ["get", "k"], "box"],
-    paint: { "fill-color": ["get", "c"], "fill-opacity": ["interpolate", ["linear"], ["zoom"], STRUCT_ZOOM, 0, STRUCT_ZOOM + 0.6, ["case", ["==", ["get", "a"], 1], 0.36, 0.55]] },
+    id: "metro-st-box", type: "fill", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: FILTER["metro-st-box"],
+    paint: { "fill-color": ["get", "c"], "fill-opacity": fadeIn(["case", ["==", ["get", "a"], 1], 0.36, 0.55]) },
   }, below);
   map.addLayer({
-    id: "metro-st-box-line", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: ["all", ["==", ["get", "k"], "box"], ["==", ["get", "a"], 0]],
+    id: "metro-st-box-line", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: FILTER["metro-st-box-line"],
     paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.8, 18, 2], "line-opacity": fadeIn(1) },
   }, below);
   map.addLayer({
-    id: "metro-st-box-approx", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: ["all", ["==", ["get", "k"], "box"], ["==", ["get", "a"], 1]],
+    id: "metro-st-box-approx", type: "line", source: "metro-structures", minzoom: STRUCT_ZOOM, filter: FILTER["metro-st-box-approx"],
     paint: { "line-color": ["get", "c"], "line-width": ["interpolate", ["linear"], ["zoom"], 14, 0.8, 18, 1.6], "line-opacity": fadeIn(0.9), "line-dasharray": [2, 1.5] },
   }, below);
   if (!map.hasImage("m-exit")) map.addImage("m-exit", badge(), BADGE_OPTS);
@@ -149,13 +163,13 @@ export function addStructureLayers(map: MLMap, d: MetroData) {
   };
   const exitSize: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 14.6, 0.4, 16, 0.75, 18, 1.1];
   map.addLayer({
-    id: "metro-st-exit-dot", type: "symbol", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.6, filter: ["all", ["==", ["get", "k"], "exit"], ["==", ["get", "r"], ""]],
+    id: "metro-st-exit-dot", type: "symbol", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.6, filter: FILTER["metro-st-exit-dot"],
     layout: { "icon-image": "m-exit", "icon-size": exitSize, "icon-allow-overlap": true, "icon-ignore-placement": true },
     paint: exitPaint,
   });
   // a lettered exit is a dot until its letter fits, then a badge around the letter
   map.addLayer({
-    id: "metro-st-exit", type: "symbol", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.6, filter: ["all", ["==", ["get", "k"], "exit"], ["!=", ["get", "r"], ""]],
+    id: "metro-st-exit", type: "symbol", source: "metro-structures", minzoom: STRUCT_ZOOM + 0.6, filter: FILTER["metro-st-exit"],
     layout: {
       "icon-image": "m-exit", "icon-size": exitSize, "icon-allow-overlap": true, "icon-ignore-placement": true,
       "text-field": ["step", ["zoom"], "", 15.4, ["get", "r"]], "text-font": ["Noto Sans Bold"],
@@ -189,7 +203,7 @@ export function addStructureLayers(map: MLMap, d: MetroData) {
     const head = r ? `Exit ${r}` : "Exit";
     const node = document.createElement("div");
     const b = document.createElement("b"); b.textContent = head; node.appendChild(b);
-    node.appendChild(document.createTextNode(` · ${st.en || st.name}`));
+    node.appendChild(document.createTextNode(` · ${stationLabel(st)}`));
     if (n && n !== r) { const s = document.createElement("div"); s.className = "muted"; s.textContent = n; node.appendChild(s); }
     pop.setLngLat((f.geometry as Point).coordinates as [number, number]).setDOMContent(node).addTo(map);
   };
@@ -206,18 +220,8 @@ export function addStructureLayers(map: MLMap, d: MetroData) {
 /** Structures follow the year like the stations: drawn only while their line (or station) is open. */
 export function setStructureYear(map: MLMap, year: number) {
   if (!map.getLayer("metro-st-box")) return;
-  const open: ExpressionSpecification = ["all", ["<=", ["get", "y"], year], [">", ["get", "x"], year]];
-  const kind = (k: string): ExpressionSpecification => ["==", ["get", "k"], k];
-  map.setFilter("metro-st-area", ["all", kind("area"), open]);
-  map.setFilter("metro-st-area-line", ["all", kind("area"), ["!=", ["get", "a"], 1], open]);
-  map.setFilter("metro-st-area-approx", ["all", kind("area"), ["==", ["get", "a"], 1], open]);
-  map.setFilter("metro-st-path", ["all", kind("path"), ["==", ["get", "a"], 0], open]);
-  map.setFilter("metro-st-path-approx", ["all", kind("path"), ["==", ["get", "a"], 1], open]);
-  map.setFilter("metro-st-box", ["all", kind("box"), open]);
-  map.setFilter("metro-st-box-line", ["all", kind("box"), ["==", ["get", "a"], 0], open]);
-  map.setFilter("metro-st-box-approx", ["all", kind("box"), ["==", ["get", "a"], 1], open]);
-  map.setFilter("metro-st-exit", ["all", kind("exit"), ["!=", ["get", "r"], ""], open]);
-  map.setFilter("metro-st-exit-dot", ["all", kind("exit"), ["==", ["get", "r"], ""], open]);
+  const open = openIn(year);
+  for (const id in FILTER) map.setFilter(id, ["all", FILTER[id], open]);
 }
 
 /** What the station panel says about a station's structure: its exits' labels and whether its boxes are mapped. */
