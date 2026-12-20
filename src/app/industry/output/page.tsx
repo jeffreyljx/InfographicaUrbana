@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Shell from "@/components/Shell";
 import IndustryBars from "@/components/IndustryBars";
 import { MfgTable, CountryMfgTable, type MfgTableRow, type CountryMfgTableRow } from "@/components/IndustryTable";
-import { usd, tickMoney, find, sentence, href, mfgBar, countryMfgBar, countryMapHref, FxTable, IndustryLinks } from "@/components/industryParts";
+import { tickBn, tickMoney, find, sentence, href, mfgBar, countryMfgBar, countryMapHref, FxTable, IndustryLinks } from "@/components/industryParts";
 import { MFG, COUNTRY_MFG, REGION_NAME, region, money, moneyK, citySlug, niceScale, type MfgRow } from "@/lib/industry";
 import "@/components/industry.css";
 
@@ -69,7 +69,7 @@ export default function OutputPage() {
           {(["ea", "na", "eu"] as const).map(k => <span key={k}><i className={`c-${k}`} />{REGION_NAME[k]}</span>)}
           <span><i className="c-ea hollow" />Upper bound</span>
         </div>
-        <IndustryBars label="Manufacturing value added, top 30 places" rows={mfg30.map(mfgBar)} {...mfgScale} tick={v => v === 0 ? "0" : usd(v)} />
+        <IndustryBars label="Manufacturing value added, top 30 places" rows={mfg30.map(mfgBar)} {...mfgScale} tick={tickBn} />
         <p className="ind-note">US metros 2024, China and Singapore 2025, Europe 2023, Japan 2022 to 2024. Units differ: Chinese cities and the four municipalities include rural counties, and Aichi and Osaka are whole prefectures.</p>
         <details className="ind-more">
           <summary>All {MFG.length} places, with jobs and sources</summary>

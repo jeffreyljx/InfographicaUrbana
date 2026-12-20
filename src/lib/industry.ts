@@ -8,10 +8,10 @@ export { money, moneyK, site } from "./industryFormat";
 
 export interface TradeRow { place: string; country: string; unit: string; basis: string; year: string; exports_usd_bn: number | null; imports_usd_bn: number | null; total_usd_bn: number | null; caveat: string; note: string; source: string[] }
 export interface ExportRow { place: string; country: string; unit: string; basis: string; year: string; exports_usd_bn: number; caveat: string; note: string; source: string[] }
-export interface PortTradeRow { port: string; year: string; exports_usd_bn: number; imports_usd_bn: number; total_usd_bn: number; source: string[] }
-export interface ContainerRow { port: string; country: string; year: string; teu_million: number; note: string; source: string[] }
+interface PortTradeRow { port: string; year: string; exports_usd_bn: number; imports_usd_bn: number; total_usd_bn: number; source: string[] }
+interface ContainerRow { port: string; country: string; year: string; teu_million: number; note: string; source: string[] }
 export interface MfgRow { place: string; country: string; unit: string; measure: string; year: string; va_usd_bn: number; employment: number | null; va_per_worker_usd_k: number | null; upper_bound: boolean; note: string; source: string[] }
-export interface FxRow { currency: string; code: string; year: string; per_usd: number }
+interface FxRow { currency: string; code: string; year: string; per_usd: number }
 
 const D = DATA as unknown as {
   trade: TradeRow[]; exports_only: ExportRow[]; japan_ports: PortTradeRow[]; container_ports: ContainerRow[];
@@ -64,14 +64,14 @@ const LONLAT: Record<string, [number, number]> = {
   "Mikawa Port": [137.330, 34.730], "Kawasaki Port": [139.750, 35.500], "Shimizu Port": [138.500, 35.010],
   "Yokkaichi Port": [136.640, 34.960], "Chubu Centrair Airport": [136.805, 34.858], "Sakai-Senboku Port": [135.430, 34.550],
 };
-export function placeLonLat(place: string): [number, number] | null {
+function placeLonLat(place: string): [number, number] | null {
   if (LONLAT[place]) return LONLAT[place];
   const c = CITIES.get(ALIAS[place] ?? place);
   return c ? [c.lon, c.lat] : null;
 }
 
 /** Where a country's circle sits on the IndustryMap, [lon, lat]: a point well inside it, near where its listed places are. */
-export const COUNTRY_LONLAT: Record<string, [number, number]> = {
+const COUNTRY_LONLAT: Record<string, [number, number]> = {
   "China": [112.5, 31.0], "Singapore": [103.82, 1.35], "United Arab Emirates": [54.3, 23.9], "France": [2.4, 46.6],
   "Malaysia": [101.9, 4.0], "Vietnam": [106.3, 16.2], "United Kingdom": [-1.6, 52.8], "Germany": [10.4, 51.1],
   "South Korea": [127.9, 36.4], "United States": [-98.4, 39.5], "Mexico": [-102.5, 23.9], "Turkey": [35.0, 39.0],
@@ -83,9 +83,9 @@ export const COUNTRY_LONLAT: Record<string, [number, number]> = {
  * 18 Oct 2026 ask. These are sums of the places on the page, not national totals. */
 
 /** A place counted inside another listed place, left out of its country's sum so it isn't counted twice. */
-export const INSIDE: Record<string, string> = { "Nagoya city": "Aichi prefecture (Nagoya, Toyota City)" };
+const INSIDE: Record<string, string> = { "Nagoya city": "Aichi prefecture (Nagoya, Toyota City)" };
 
-export interface TradePart { place: string; kind: "trade" | "exports" | "gateway"; year: string; ex: number | null; im: number | null; total: number | null }
+interface TradePart { place: string; kind: "trade" | "exports" | "gateway"; year: string; ex: number | null; im: number | null; total: number | null }
 export interface CountryTrade {
   country: string; parts: TradePart[]; years: string[];
   exSplit: number; imSplit: number;   // places that publish both
@@ -118,7 +118,7 @@ function countryTrade(): CountryTrade[] {
 }
 export const COUNTRY_TRADE = countryTrade();
 
-export interface MfgPart { place: string; year: string; va: number; jobs: number | null; upper: boolean; inside?: string }
+interface MfgPart { place: string; year: string; va: number; jobs: number | null; upper: boolean; inside?: string }
 export interface CountryMfg {
   country: string; parts: MfgPart[]; years: string[];
   va: number;                         // value added, places inside another left out
