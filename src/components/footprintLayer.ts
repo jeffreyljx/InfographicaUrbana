@@ -1,8 +1,11 @@
 "use client";
 import type { FeatureCollection } from "geojson";
-import { Popup, type Map as MLMap, type MapLayerMouseEvent, type LayerSpecification } from "maplibre-gl";
+import { Popup, type Map as MLMap, type MapLayerMouseEvent } from "maplibre-gl";
 import { registerOwnLayer, type Basemap } from "./basemap";
 import { areaKm2 } from "@/lib/geoArea";
+import { fmtCount } from "@/lib/format";
+import { fetchJsonOnce } from "@/lib/client";
+import { TOWER_CLICK_LAYERS, basemapSlots, addWaterMasks, esc } from "./mapOverlay";
 
 /**
  * "Display metro footprint": the built-up land around every city on the map, drawn as a mauve area with a
@@ -33,11 +36,7 @@ interface FootprintProps {
   clipped: boolean;
 }
 
-let dataPromise: Promise<FeatureCollection | null> | null = null;
-function load(): Promise<FeatureCollection | null> {
-  dataPromise ??= fetch(DATA_URL).then(r => (r.ok ? r.json() : null)).catch(() => null);
-  return dataPromise;
-}
+const load = fetchJsonOnce<FeatureCollection>(DATA_URL);
 
 /** The last state asked for; applied once the data has arrived if the layers are not there yet. */
 let want: { on: boolean; basemap: Basemap } = { on: false, basemap: "map" };
@@ -68,19 +67,11 @@ function apply(map: MLMap) {
 }
 
 function addLayers(map: MLMap, fc: FeatureCollection) {
-  const layers = map.getStyle().layers;
-  // Basemap layers are the ones below the site's own (the first of which is the boundary outline), leaving
-  // out the skyline extent's layers, which also sit down there.
-  const firstOwn = layers.findIndex(l => l.id === "boundary-line");
-  const base = (firstOwn < 0 ? layers : layers.slice(0, firstOwn)).filter(l => l.id !== "esri-imagery" && !l.id.startsWith("skyline-"));
-  const ownAnchor = firstOwn < 0 ? undefined : "boundary-line";
-  // fill: under the skyline extent if it is there, else under the first label, building, road or rail layer
-  const fillBefore = map.getLayer("skyline-fill") ? "skyline-fill" : base.find(l => l.type === "symbol" || l.type === "fill-extrusion"
-    || (l.type === "line" && !/water/.test(l.id)) || /building/.test(l.id))?.id ?? ownAnchor;
-  // outline: under the skyline outline, else under the run of label layers at the top of the basemap
-  let lastShape = -1;
-  base.forEach((l, i) => { if (l.type !== "symbol") lastShape = i; });
-  const lineBefore = map.getLayer("skyline-line") ? "skyline-line" : base[lastShape + 1]?.id ?? ownAnchor;
+  // the skyline extent's layers also sit among the basemap's, so they are left out of it; the fill and outline go
+  // under the skyline extent's own when it is there
+  const slots = basemapSlots(map, id => id.startsWith("skyline-")), base = slots.base;
+  const fillBefore = map.getLayer("skyline-fill") ? "skyline-fill" : slots.fill;
+  const lineBefore = map.getLayer("skyline-line") ? "skyline-line" : slots.line;
 
   // measured from the full outline here, since a clicked feature's geometry is clipped to its map tile
   const areas = new Map(fc.features.map(f => [String(f.properties?.name), areaKm2(f.geometry)]));
@@ -91,15 +82,8 @@ function addLayers(map: MLMap, fc: FeatureCollection) {
   }, fillBefore);
   registerOwnLayer(FILL);
 
-  waterIds = [];
-  base.forEach((l, i) => {
-    if (l.type !== "fill" || !/water/.test(l.id)) return;
-    const id = `metro-fp-m${i}`;   // no "water" in the id: the skyline extent copies the basemap's water fills by that word
-    const { visibility: _v, ...layout } = (l.layout ?? {}) as Record<string, unknown>;
-    map.addLayer({ ...l, id, layout: { ...layout, visibility: "none" } } as LayerSpecification, fillBefore);
-    registerOwnLayer(id);
-    waterIds.push(id);
-  });
+  // no "water" in the ids: the skyline extent copies the basemap's water fills by that word
+  waterIds = addWaterMasks(map, base, fillBefore, (_, i) => `metro-fp-m${i}`);
 
   map.addLayer({
     id: LINE, type: "line", source: SRC,
@@ -113,7 +97,7 @@ function addLayers(map: MLMap, fc: FeatureCollection) {
   registerOwnLayer(LINE);
 
   map.on("click", FILL, (e: MapLayerMouseEvent) => {
-    const above = ["clusters", "pins", "tower-icons", "capsule-lost", "skyline-fill"].filter(id => map.getLayer(id));
+    const above = [...TOWER_CLICK_LAYERS, "skyline-fill"].filter(id => map.getLayer(id));
     if (map.queryRenderedFeatures(e.point, { layers: above }).length) return;   // the pin's or the skyline extent's own click wins
     const p = e.features?.[0]?.properties as unknown as FootprintProps | undefined;
     if (!p) return;
@@ -123,9 +107,8 @@ function addLayers(map: MLMap, fc: FeatureCollection) {
   });
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 function popupHtml(p: FootprintProps, km2: number): string {
-  const n = (x: number) => Number(x).toLocaleString("en-US");
+  const n = fmtCount;
   const cities = typeof p.cities === "string" ? JSON.parse(p.cities) as Exclude<FootprintProps["cities"], string> : p.cities;
   const towers = cities.reduce((s, c) => s + c.towers, 0);
   const inside = cities.filter(c => c.towers), outside = cities.filter(c => !c.towers);

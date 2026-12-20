@@ -70,8 +70,8 @@ export function lostRows(idx: TowerIndex): Lost {
 /** A lost tower resolved for the tower panel; `cityKnown` says whether the site has a page for its city. */
 export function resolveLost(idx: TowerIndex, row: TowerRow, t: LostTower): Tower {
   const detail = {
-    slug: "", country: t.country, sub_area: null, material: null, address: null, ctbuh_url: t.ctbuhUrl ?? "",
-    rank_city: 0, rank_district: 0, rank_global: 0, height_confirmed: true, precision: "", coord_source: null,
+    slug: "", country: t.country, material: null, address: null, ctbuh_url: t.ctbuhUrl ?? "",
+    rank_city: 0, rank_district: 0, rank_global: 0, height_confirmed: true,
     coord_note: t.coordSource ?? null, osm_way: null, photo: null,
   } satisfies TowerDetail;
   return {

@@ -3,7 +3,7 @@ import Shell from "@/components/Shell";
 import CitiesTable from "@/components/CitiesTable";
 import { getPlaces } from "@/lib/data";
 import { gdpOfCity } from "@/lib/gdp";
-import { skylineSizes } from "@/lib/skyline";
+import { skylineSizes } from "@/lib/skylines";
 export const metadata: Metadata = { title: "Cities", description: `${getPlaces().totals.cities} cities ranked by completed skyscrapers — switch the height threshold between 150 m, 200 m and 300 m.` };
 
 export default function CitiesPage() {

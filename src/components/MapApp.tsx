@@ -3,8 +3,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./timeCapsule.css";
-import { towerSlug, type Tower, type TowerIndex, type TowerRow, type DetailsFile } from "@/lib/types";
-import { loadIndex, loadDetails, resolveRow, detailFor } from "@/lib/client";
+import { towerSlug, resolveRow, type Tower, type TowerIndex, type TowerRow, type DetailsFile } from "@/lib/types";
+import { loadIndex, loadDetails, detailFor } from "@/lib/client";
 import { createMap, addTowerLayers, rowsToGeoJSON, setTowerData, setSelected, setBasemap, setBoundary, setCapsuleYear, setCapsuleLost, setTowersVisible } from "./towerMap";
 import { boundaryFor } from "@/lib/boundary";
 import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
@@ -40,6 +40,22 @@ function panelPadding(): { top: number; right: number; bottom: number; left: num
   return p;
 }
 
+/** A map layer switch remembered per browser: ?<param>=1 or 0 in the address wins, else the stored choice; off by default. */
+function usePersistedToggle(param: string, key: string): [boolean, () => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get(param);
+    if (q === "1" || q === "0") { setOn(q === "1"); return; }
+    try { if (localStorage.getItem(key) === "1") setOn(true); } catch { /* storage unavailable */ }
+  }, [param, key]);
+  const toggle = useCallback(() => {
+    const next = !on;
+    setOn(next);
+    try { localStorage.setItem(key, next ? "1" : "0"); } catch { /* storage unavailable */ }
+  }, [on, key]);
+  return [on, toggle];
+}
+
 export default function MapApp({ initialTower, initialView }: MapAppProps) {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -58,9 +74,6 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
   const [basemap, toggleBasemap] = useBasemap();
-  const [skyline, setSkylineOn] = useState(false);
-  /** "Display metro footprint": the built-up land around every city (remembered per browser; ?footprint=1 turns it on). */
-  const [footprint, setFootprintOn] = useState(false);
   /** "Hide towers": every tower marker off, leaving the basemap and the skyline extents (?towers=0 opens the map this way). */
   const [towersHidden, setTowersHidden] = useState(false);
   const [zoomedOut, setZoomedOut] = useState(true);
@@ -167,27 +180,9 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
   }, [mapReady, basemap]);
 
   // ---- skyline extent: every dense pocket of 5+ towers, in any city (remembered per browser; ?skyline=1 turns it on) ----
-  useEffect(() => {
-    const q = new URLSearchParams(location.search).get("skyline");
-    if (q === "1" || q === "0") { setSkylineOn(q === "1"); return; }
-    try { if (localStorage.getItem("scrapermap.skyline") === "1") setSkylineOn(true); } catch { /* storage unavailable */ }
-  }, []);
-  const toggleSkyline = useCallback(() => {
-    const on = !skyline;
-    setSkylineOn(on);
-    try { localStorage.setItem("scrapermap.skyline", on ? "1" : "0"); } catch { /* storage unavailable */ }
-  }, [skyline]);
+  const [skyline, toggleSkyline] = usePersistedToggle("skyline", "scrapermap.skyline");
   // ---- metro footprint: the built-up land around every city, from ESA WorldCover (remembered per browser; ?footprint=1 turns it on) ----
-  useEffect(() => {
-    const q = new URLSearchParams(location.search).get("footprint");
-    if (q === "1" || q === "0") { setFootprintOn(q === "1"); return; }
-    try { if (localStorage.getItem("scrapermap.footprint") === "1") setFootprintOn(true); } catch { /* storage unavailable */ }
-  }, []);
-  const toggleFootprint = useCallback(() => {
-    const on = !footprint;
-    setFootprintOn(on);
-    try { localStorage.setItem("scrapermap.footprint", on ? "1" : "0"); } catch { /* storage unavailable */ }
-  }, [footprint]);
+  const [footprint, toggleFootprint] = usePersistedToggle("footprint", "scrapermap.footprint");
   // ---- hide towers: per visit, not remembered, so the map never opens empty by surprise ----
   useEffect(() => {
     if (new URLSearchParams(location.search).get("towers") === "0") setTowersHidden(true);

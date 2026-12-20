@@ -3,6 +3,7 @@ import { useCallback, useMemo } from "react";
 import type { TowerIndex } from "@/lib/types";
 import { norm } from "@/lib/client";
 import SearchBox from "./SearchBox";
+import { fmtHeight } from "@/lib/format";
 
 type Hit = { id: number; name: string; h: number; city: string; district: string; key: string; nn: string };
 
@@ -24,7 +25,7 @@ export default function Search({ idx, onPick }: { idx: TowerIndex | null; onPick
       placeholder={idx ? `Search ${idx.rows.length.toLocaleString("en-US")} towers, cities, districts…` : "Loading…"}
       item={r => <>
         <span className="rn">{r.name}</span>
-        <span className="rm"><span className="place">{r.city}</span> · <span className="place">{r.district}</span> · {r.h}{"\u00a0"}m</span>
+        <span className="rm"><span className="place">{r.city}</span> · <span className="place">{r.district}</span> · {fmtHeight(r.h)}</span>
       </>} />
   );
 }

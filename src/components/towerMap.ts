@@ -1,18 +1,21 @@
 "use client";
 import type { FeatureCollection, Point } from "geojson";
-import type { Map as MLMap, GeoJSONSource, MapMouseEvent } from "maplibre-gl";
+import type { Map as MLMap, GeoJSONSource, MapMouseEvent, ExpressionSpecification } from "maplibre-gl";
 import { createBaseMap, registerOwnLayer, INK, HALO, NEW_COLOR } from "./basemap";
 /** The basemap and its satellite switch, shared by all four modes, live in basemap.ts. */
 export { STYLE_URL, warmBasemap, registerOwnLayer, setBasemap, type Basemap } from "./basemap";
-import type { TowerIndex, TowerRow } from "@/lib/types";
+import type { TowerRow } from "@/lib/types";
 import { BAND_COLORS, BAND_STROKE, CLUSTER_COLORS } from "@/lib/colors";
+import { heightBand } from "@/lib/format";
 
-export const CLUSTER_MAX_ZOOM = 15;
+const CLUSTER_MAX_ZOOM = 15;
 
 const TOWER_LAYERS = new Set(["clusters", "cluster-count", "glow", "pins", "capsule-new-clusters", "capsule-new", "capsule-lost", "selected", "labels", "capsule-lost-label"]);
 /** Time capsule: the ghost ring left where a tower came down, in the year it did. */
 const GHOST_COLOR = "#5E4E47";
 const NEVER: NonNullable<Parameters<MLMap["setFilter"]>[1]> = ["==", ["get", "id"], -1];
+/** a colour per height band (0 under 200 m … 3 from 400 m), read from a feature's band property */
+const byBand = (c: readonly string[], prop = "b"): ExpressionSpecification => ["match", ["get", prop], 3, c[3], 2, c[2], 1, c[1], c[0]];
 /** Outline of the city or district opened on the map (red dashed line, drawn under the pins). */
 const BOUNDARY_ID = "boundary";
 for (const id of [...TOWER_LAYERS, "boundary-line"]) registerOwnLayer(id);
@@ -32,7 +35,7 @@ export function rowsToGeoJSON(rows: TowerRow[], gone?: Map<number, number>): Fea
       type: "Feature",
       id: r[0],
       geometry: { type: "Point", coordinates: [r[3], r[2]] },
-      properties: { id: r[0], n: r[1], h: r[4], b: r[4] >= 400 ? 3 : r[4] >= 300 ? 2 : r[4] >= 200 ? 1 : 0, p: r[11], sp: r[12], y: r[8] ?? 0, g: gone?.get(r[0]) ?? 0 },
+      properties: { id: r[0], n: r[1], h: r[4], b: heightBand(r[4]), p: r[11], sp: r[12], y: r[8] ?? 0, g: gone?.get(r[0]) ?? 0 },
     })),
   };
 }
@@ -72,7 +75,7 @@ export function addTowerLayers(map: MLMap, data: FeatureCollection, cb: MapCallb
       "circle-color": ["step", ["get", "point_count"], CLUSTER_COLORS[0], 10, CLUSTER_COLORS[1], 50, CLUSTER_COLORS[2], 200, CLUSTER_COLORS[3]],
       "circle-radius": ["step", ["get", "point_count"], 14, 10, 18, 50, 23, 200, 29, 600, 36],
       "circle-stroke-width": 2,
-      "circle-stroke-color": ["match", ["get", "maxb"], 3, BAND_COLORS[3], 2, BAND_COLORS[2], 1, BAND_COLORS[1], BAND_COLORS[0]],
+      "circle-stroke-color": byBand(BAND_COLORS, "maxb"),
       "circle-opacity": 0.92,
     },
   });
@@ -94,11 +97,11 @@ export function addTowerLayers(map: MLMap, data: FeatureCollection, cb: MapCallb
     id: "pins", type: "circle", source: "towers", filter: ["!", ["has", "point_count"]],
     paint: {
       "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, ["match", ["get", "b"], 3, 6, 2, 5, 1, 4, 3.5], 15, ["match", ["get", "b"], 3, 10, 2, 9, 1, 7.5, 6.5]],
-      "circle-color": ["case", ["==", ["get", "p"], 4], "rgba(0,0,0,0)", ["match", ["get", "b"], 3, BAND_COLORS[3], 2, BAND_COLORS[2], 1, BAND_COLORS[1], BAND_COLORS[0]]],
+      "circle-color": ["case", ["==", ["get", "p"], 4], "rgba(0,0,0,0)", byBand(BAND_COLORS)],
       "circle-stroke-width": ["case", ["==", ["get", "p"], 4], 2, 1.25],
       "circle-stroke-color": ["case", ["==", ["get", "p"], 4],
-        ["match", ["get", "b"], 3, BAND_COLORS[3], 2, BAND_COLORS[2], 1, BAND_COLORS[1], BAND_COLORS[0]],
-        ["match", ["get", "b"], 3, BAND_STROKE[3], 2, BAND_STROKE[2], 1, BAND_STROKE[1], BAND_STROKE[0]]],
+        byBand(BAND_COLORS),
+        byBand(BAND_STROKE)],
       "circle-opacity": 0.95,
     },
   });
@@ -127,7 +130,7 @@ export function addTowerLayers(map: MLMap, data: FeatureCollection, cb: MapCallb
     },
   });
   map.addLayer({
-    id: "selected", type: "circle", source: "towers", filter: ["==", ["get", "id"], -1],
+    id: "selected", type: "circle", source: "towers", filter: NEVER,
     paint: { "circle-radius": ["interpolate", ["linear"], ["zoom"], 8, 11, 15, 16], "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 2.5, "circle-stroke-color": INK },
   });
   map.addLayer({
@@ -237,10 +240,4 @@ export function setBoundary(map: MLMap, data: FeatureCollection | null) {
 export function setTowerData(map: MLMap, data: FeatureCollection) {
   const src = map.getSource("towers") as GeoJSONSource | undefined;
   if (src) src.setData(data);
-}
-
-export function idxFromRows(idx: TowerIndex): Map<number, TowerRow> {
-  const m = new Map<number, TowerRow>();
-  for (const r of idx.rows) m.set(r[0], r);
-  return m;
 }
