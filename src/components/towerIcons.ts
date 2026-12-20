@@ -24,8 +24,16 @@ const STAND = 5;
 interface IconEntry { id: number; name: string; height: number; w: number; h: number; base: number }
 interface IconIndex { pxPerMetre: number; icons: IconEntry[] }
 
-/** Load the icons and add their layer above the tower layers. Call once, after addTowerLayers. */
+/** Load the icons and add their layer above the tower layers. Call once, after addTowerLayers. The drawings (about a
+ * hundred files, each rasterised) are only fetched once the map comes within two zoom levels of showing them, so a
+ * visit that stays zoomed out, as most phone visits start, never downloads them. */
 export async function addTowerIcons(map: MLMap, onSelect: (id: number) => void) {
+  if (map.getZoom() < MIN_ZOOM - 2) {
+    await new Promise<void>(resolve => {
+      const near = () => { if (map.getZoom() >= MIN_ZOOM - 2) { map.off("zoom", near); resolve(); } };
+      map.on("zoom", near);
+    });
+  }
   let index: IconIndex;
   try {
     const r = await fetch(DIR + "index.json");
