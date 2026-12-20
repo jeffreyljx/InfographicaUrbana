@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { loadStructures, stationStructure } from "./metroStructures";
-import { neighbours, fmtKm, fmtInt, stationLabel, type MetroData, type MetroLine, type MetroStation, type MetroSystem, NEVER_YEAR } from "@/lib/metro";
+import { neighbours, fmtKm, fmtInt, stationLabel, loadMetroMore, type MetroData, type MetroLine, type MetroStation, type MetroSystem, NEVER_YEAR } from "@/lib/metro";
 
 export type MetroPick = { kind: "station"; i: number } | { kind: "line"; i: number } | { kind: "system"; i: number };
 
@@ -16,6 +16,9 @@ interface Props {
 /** The infographic for a station, a line or a system, opened from the map, search or another panel. */
 export default function MetroPanel({ data, pick, year, onPick, onClose }: Props) {
   const [copied, setCopied] = useState(false);
+  // rolling stock, stages, sources and Wikidata links come in a second file the first time a panel opens
+  const [, setMoreIn] = useState(!data.more);
+  useEffect(() => { if (data.more) loadMetroMore(data).then(() => setMoreIn(true), () => {}); }, [data]);
   const share = async () => {
     try { await navigator.clipboard.writeText(location.href); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ }
   };

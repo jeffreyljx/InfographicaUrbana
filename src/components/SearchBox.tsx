@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
  * arrow keys and Enter pick from it, a click picks too, and Escape or a click elsewhere closes it. `search` gives the
  * results for the typed text, best first; keep it stable (useCallback), as it reruns whenever it changes.
  */
-export default function SearchBox<T>({ search, onPick, placeholder, label, disabled, itemKey, item }: {
+export default function SearchBox<T>({ search, onPick, placeholder, label, disabled, itemKey, item, onFirstUse }: {
   search: (q: string) => T[];
   onPick: (r: T) => void;
   placeholder: string;
@@ -15,6 +15,8 @@ export default function SearchBox<T>({ search, onPick, placeholder, label, disab
   itemKey: (r: T) => string | number;
   /** a result's two lines in the list (.rn and .rm) */
   item: (r: T) => ReactNode;
+  /** called whenever the box is touched (focus, typing, pointer down), so a caller can fetch more to search on first use */
+  onFirstUse?: () => void;
 }) {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
@@ -33,7 +35,7 @@ export default function SearchBox<T>({ search, onPick, placeholder, label, disab
     <div className="search" ref={box}>
       <input
         type="search" placeholder={placeholder} value={q}
-        onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
+        onChange={e => { setQ(e.target.value); setOpen(true); onFirstUse?.(); }} onFocus={() => { setOpen(true); onFirstUse?.(); }} onPointerDown={onFirstUse}
         onKeyDown={e => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive(a => Math.min(a + 1, results.length - 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }

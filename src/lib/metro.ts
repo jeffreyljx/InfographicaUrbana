@@ -60,6 +60,8 @@ export interface MetroData {
   first: number; last: number;
   /** km of line opened (closed lines subtracted) per year, first..last, all systems; and per system */
   kmPerYear: number[]; kmPerYearBySys: number[][];
+  /** true until loadMetroMore() has filled in the panels' details */
+  more: boolean;
 }
 
 export const NEVER_YEAR = 9999;
@@ -118,11 +120,44 @@ type Raw = {
   built: string;
   systems: [string, string, string, string, string, string, number | null, string, number | null, number | null][];
   lines: unknown[][];
-  geom: [number, string, number[]][];
-  stations: { name: string[]; en: string[]; lon: number[]; lat: number[]; lines: [number, number | null][][]; wd: string[] };
-  stages: [string, string, string, string, number | null][][];
+  geom?: [number, string, number[]][];
+  stations: { name: string[]; en: string[]; lon: number[]; lat: number[]; lines: [number, number | null][][]; wd?: string[] };
+  stages?: [string, string, string, string, number | null][][];
   bundles?: [string, number[]][];
+  /** metro-map.json (scripts/client-data.mjs): `geom` measured at build time, in place of its polylines */
+  geomKm?: GeomKm[];
+  /** metro-map.json: the MORE_COLS of `lines`, `stages` and stations' `wd` are left out, to be fetched from metro-more.json */
+  more?: boolean;
 };
+
+/** Columns of `lines` that only a line's panel shows (rolling stock … sources): metro-map.json leaves them blank and
+ * metro-more.json carries them, with `stages` and the stations' Wikidata ids, for the first panel that opens. */
+export const MORE_COLS = [17, 18, 19, 20, 21, 22, 23, 25, 26, 27, 28];
+
+/** A run of track measured: [line, [year, km, year, km, …] (a null year is the line's opening), [w, s, e, n]]. The km are
+ * as drawn, before decode() scales a line to its published length. */
+export type GeomKm = [number, (number | null)[], [number, number, number, number]];
+
+function measure(geom: NonNullable<Raw["geom"]>, keep: boolean): { m: GeomKm; coords: [number, number][]; counts: number[] }[] {
+  return geom.map(([line, poly, runs]) => {
+    const coords = decodePolyline(poly);
+    const out: (number | null)[] = [], counts: number[] = [];
+    let at = 0;
+    for (let k = 0; k < runs.length; k += 2) {
+      const n = runs[k + 1];
+      let len = 0;
+      for (let j = at; j < at + n; j++) len += km(coords[j], coords[j + 1]);
+      out.push(runs[k] ?? null, len);
+      counts.push(n);
+      at += n;
+    }
+    let w = Infinity, s = Infinity, e = -Infinity, nn = -Infinity;
+    for (const [x, y] of coords) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > nn) nn = y; }
+    return { m: [line, out, [w, s, e, nn]], coords: keep ? coords : [], counts };
+  });
+}
+/** For the build (scripts/client-data.mjs): every run of track measured, so the page need not fetch the polylines. */
+export const measureGeom = (geom: NonNullable<Raw["geom"]>): GeomKm[] => measure(geom, false).map(g => g.m);
 
 function decode(raw: Raw): MetroData {
   const s = raw.stations;
@@ -138,14 +173,14 @@ function decode(raw: Raw): MetroData {
       stock, carType, cars, power, gauge, automation, tech, express: !!express, nationalMode, operator, termini,
       sources: sources ? sources.split(/\s+/).filter(Boolean) : [], routes: routes ?? [],
       openYear: yearOf(opened) ?? NEVER_YEAR, closeYear: yearOf(closed) ?? NEVER_YEAR,
-      stages: (raw.stages[i] ?? []).map(([event, date, from, to, k]) => ({ event, date, from, to, km: k })), bbox: null,
+      stages: stagesOf(raw.stages?.[i]), bbox: null,
     };
   });
 
   const stations: MetroStation[] = s.name.map((name, i) => {
     lon += s.lon[i]; lat += s.lat[i];
     const ls = s.lines[i].map(([l, y]) => [l, y ?? lines[l].openYear] as [number, number]);
-    return { i, name, en: s.en[i], lon: lon / 1e5, lat: lat / 1e5, wd: s.wd[i], lines: ls, sys: lines[ls[0][0]].sys, slug: "", firstYear: 0, interYear: NEVER_YEAR, closeYear: NEVER_YEAR };
+    return { i, name, en: s.en[i], lon: lon / 1e5, lat: lat / 1e5, wd: s.wd?.[i] ?? "", lines: ls, sys: lines[ls[0][0]].sys, slug: "", firstYear: 0, interYear: NEVER_YEAR, closeYear: NEVER_YEAR };
   });
   // per-station years: first line to arrive, the second (an interchange from then), and when its last line closed
   for (const st of stations) {
@@ -163,15 +198,16 @@ function decode(raw: Raw): MetroData {
     st.slug = slugify(st.en || st.name) + (n > 1 ? `-${n}` : "");
   }
 
-  const tracks: MetroTrack[] = raw.geom.map(([line, poly, runs]) => {
-    const coords = decodePolyline(poly);
+  // each run of track, measured here from geom's polylines, or already measured by the build (metro-map.json, which
+  // leaves the polylines out: the map draws `bundles`, so a track's coords are then empty)
+  const measured = raw.geomKm ? raw.geomKm.map(m => ({ m, coords: [] as [number, number][], counts: null as number[] | null })) : measure(raw.geom ?? [], true);
+  const trackBox = measured.map(g => g.m[2]);
+  const tracks: MetroTrack[] = measured.map(({ m: [line, runs], coords, counts }) => {
     const out: MetroTrack["runs"] = [];
     let at = 0;
     for (let k = 0; k < runs.length; k += 2) {
-      const year = runs[k] ?? lines[line].openYear, n = runs[k + 1];
-      let len = 0;
-      for (let j = at; j < at + n; j++) len += km(coords[j], coords[j + 1]);
-      out.push({ year, from: at, to: at + n, km: len });
+      const n = counts ? counts[k / 2] : 0;
+      out.push({ year: runs[k] ?? lines[line].openYear, from: at, to: at + n, km: runs[k + 1] as number });
       at += n;
     }
     return { line, coords, runs: out };
@@ -180,7 +216,10 @@ function decode(raw: Raw): MetroData {
   // bounding boxes of lines and systems, from the track (else the stations)
   const grow = (b: [number, number, number, number] | null, p: [number, number]): [number, number, number, number] =>
     b ? [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])] : [p[0], p[1], p[0], p[1]];
-  for (const t of tracks) for (const p of t.coords) lines[t.line].bbox = grow(lines[t.line].bbox, p);
+  tracks.forEach((t, k) => {
+    const [w, s, e, n] = trackBox[k];
+    if (w <= e) { lines[t.line].bbox = grow(lines[t.line].bbox, [w, s]); lines[t.line].bbox = grow(lines[t.line].bbox, [e, n]); }
+  });
   const mapped = new Set(tracks.map(t => t.line));
   for (const st of stations) for (const [l] of st.lines) if (!mapped.has(l)) lines[l].bbox = grow(lines[l].bbox, [st.lon, st.lat]);
 
@@ -223,12 +262,35 @@ function decode(raw: Raw): MetroData {
     for (let k = 0; k < m.length; k += 2) members.push([m[k], m[k + 1]]);
     return { coords: decodePolyline(poly), members };
   });
-  return { built: raw.built, systems, lines, stations, tracks, bundles, first, last, kmPerYear, kmPerYearBySys };
+  return { built: raw.built, systems, lines, stations, tracks, bundles, first, last, kmPerYear, kmPerYearBySys, more: !!raw.more };
+}
+const stagesOf = (g?: [string, string, string, string, number | null][]): MetroStage[] => (g ?? []).map(([event, date, from, to, k]) => ({ event, date, from, to, km: k }));
+
+let morePromise: Promise<void> | null = null;
+/** Fill in what only the panels show (see MORE_COLS), fetched once, the first time a panel opens. Resolves at once when
+ * the data already has it. */
+export function loadMetroMore(d: MetroData): Promise<void> {
+  if (!d.more) return Promise.resolve();
+  if (!morePromise) {
+    morePromise = fetch("/metro/metro-more.json").then(r => { if (!r.ok) throw new Error(`metro-more.json: ${r.status}`); return r.json(); })
+      .then((m: { lines: unknown[][]; stages: Raw["stages"]; wd: string[] }) => {
+        d.lines.forEach((l, i) => {
+          const [stock, carType, cars, power, gauge, automation, tech, nationalMode, operator, termini, sources] = m.lines[i] as string[];
+          Object.assign(l, { stock, carType, cars, power, gauge, automation, tech, nationalMode, operator, termini,
+            sources: sources ? sources.split(/\s+/).filter(Boolean) : [], stages: stagesOf(m.stages?.[i]) });
+        });
+        d.stations.forEach((st, i) => { st.wd = m.wd[i] ?? ""; });
+        d.more = false;
+      });
+    morePromise.catch(() => { morePromise = null; });
+  }
+  return morePromise;
 }
 
 let promise: Promise<MetroData> | null = null;
 export function loadMetro(): Promise<MetroData> {
-  if (!promise) promise = fetch("/metro/metro.json").then(r => { if (!r.ok) throw new Error(`metro.json: ${r.status}`); return r.json(); }).then(decode);
+  // metro-map.json is metro.json less the track polylines the page never draws (scripts/client-data.mjs, run on every build)
+  if (!promise) promise = fetch("/metro/metro-map.json").then(r => { if (!r.ok) throw new Error(`metro-map.json: ${r.status}`); return r.json(); }).then(decode);
   return promise;
 }
 
