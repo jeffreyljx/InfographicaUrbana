@@ -2,7 +2,7 @@
 import type { FeatureCollection, Point } from "geojson";
 import type { Map as MLMap, GeoJSONSource, LayerSpecification } from "maplibre-gl";
 import { createBaseMap, registerOwnLayer, INK, SAT_TILES, SAT_ATTR } from "./basemap";
-import type { HistoryLayer } from "./historyLayer";
+import { CELLS, type HistoryLayer } from "./historyLayer";
 
 /* The /history map: the site's basemap (OpenFreeMap Positron, warmed by warmBasemap) reduced to water and rivers, since
  * modern borders, roads and place names are anachronistic on a map of 800; the cell layer goes under the water so
@@ -18,8 +18,8 @@ const BLANK_STYLE = {
   layers: [{ id: "bg", type: "background" as const, paint: { "background-color": SEA } }],
 };
 const SAT_ID = "history-sat";
-export const CAPITALS = "history-capitals";
-for (const id of ["history-cells", CAPITALS, SAT_ID]) registerOwnLayer(id);
+const CAPITALS = "history-capitals";
+for (const id of [CELLS, CAPITALS, SAT_ID]) registerOwnLayer(id);
 
 /** basemap layers kept: the sea, lakes and rivers */
 const keep = (l: LayerSpecification) => l.type === "background" || ((l.type === "fill" || l.type === "line") && /water/.test(l.id) && !/name|label/.test(l.id));
@@ -88,13 +88,13 @@ export function setHistoryBasemap(map: MLMap, layer: HistoryLayer, mode: "map" |
   if (mode === "satellite") {
     if (!map.getSource(SAT_ID)) map.addSource(SAT_ID, { type: "raster", tiles: [SAT_TILES], tileSize: 256, maxzoom: 19, attribution: SAT_ATTR });
     if (!map.getLayer(SAT_ID)) map.addLayer({ id: SAT_ID, type: "raster", source: SAT_ID, paint: { "raster-fade-duration": 150 } }, layer.id);
-    for (const l of style.layers) if (!l.id.startsWith("history-") && keep(l)) map.setLayoutProperty(l.id, "visibility", "none");
     layer.alpha = 0.62;
   } else {
     if (map.getLayer(SAT_ID)) map.removeLayer(SAT_ID);
     if (map.getSource(SAT_ID)) map.removeSource(SAT_ID);
-    for (const l of style.layers) if (!l.id.startsWith("history-") && keep(l)) map.setLayoutProperty(l.id, "visibility", "visible");
     layer.alpha = 1;
   }
+  const vis = mode === "satellite" ? "none" : "visible";
+  for (const l of style.layers) if (!l.id.startsWith("history-") && keep(l)) map.setLayoutProperty(l.id, "visibility", vis);
   map.triggerRepaint();
 }

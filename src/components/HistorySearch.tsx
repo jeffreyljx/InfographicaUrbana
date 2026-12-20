@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useMemo } from "react";
 import { norm } from "@/lib/client";
-import { yearsSpan, TYPE_LABEL, type HistStates } from "@/lib/history";
+import { yearsSpan, typeLabel, type HistStates } from "@/lib/history";
 import SearchBox from "./SearchBox";
 
 const fold = (s: string) => norm(s).replace(/['’`ʻʼ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
@@ -35,7 +35,7 @@ export default function HistorySearch({ st, onPick }: { st: HistStates | null; o
         const k = r.i - 1, s = st!;   // results only exist once the states have loaded
         return <>
           <span className="rn"><i className="m-sw" style={{ background: s.colour[k] }} />{s.name[k]}</span>
-          <span className="rm">{TYPE_LABEL[s.type[k]] ?? "State"} · {yearsSpan(s.first[k], s.last[k])}{r.alt ? <span className="muted"> · {r.alt.slice(0, 60)}</span> : null}</span>
+          <span className="rm">{typeLabel(s.type[k])} · {yearsSpan(s.first[k], s.last[k])}{r.alt ? <span className="muted"> · {r.alt.slice(0, 60)}</span> : null}</span>
         </>;
       }} />
   );

@@ -1,4 +1,4 @@
-import type { Geo } from "./history";
+import { DISC_R, type Geo } from "./history";
 
 /**
  * Two helpers over the cell centres, both on a 1024 × 1024 grid of Web Mercator buckets (about 39 km at the equator):
@@ -6,8 +6,6 @@ import type { Geo } from "./history";
  * is widest (the bucket farthest from its border, by a chamfer distance transform of the year's owners).
  */
 export const B = 1024;
-/** must match historyLayer's disc radius: a point farther than this from every centre is sea */
-const DISC_R = 1.45 * 9.85 / 40075.017;
 const ROW0 = 100, ROW1 = 760;   // the buckets that hold land (about 84°N to 62°S)
 
 export class CellGrid {

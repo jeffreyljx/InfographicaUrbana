@@ -7,7 +7,7 @@ import "./metro.css";
 import "./history.css";
 import {
   loadIndex, loadStates, loadGeo, loadChunk, windowFor, Timeline, areas as areasOf, capitalIn,
-  FIRST_YEAR, LAST_YEAR, STATUS_NAME, ST_CONSTITUENT, ST_DIRECT, type HistIndex, type HistStates, type Chunk,
+  FIRST_YEAR, LAST_YEAR, STATUS_NAME, ST_CONSTITUENT, ST_DIRECT, draftWindows, type HistIndex, type HistStates, type Chunk,
 } from "@/lib/history";
 import { CellGrid, xToLng, yToLat, lngToX, latToY } from "@/lib/historyGrid";
 import { HistoryLayer } from "./historyLayer";
@@ -284,7 +284,7 @@ export default function HistoryApp() {
         </button>
         <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
       </div>
-      {about && <About onClose={() => setAbout(false)} built={base?.idx.built} draft={base ? base.idx.windows.filter(w => w.src === "draft").length : 0} fb={st ? st.fb.filter((v, i) => v && st.slug[i]).length : 0} />}
+      {about && <About onClose={() => setAbout(false)} built={base?.idx.built} draft={base ? draftWindows(base.idx.windows) : 0} windows={base?.idx.windows.length ?? 0} fb={st ? st.fb.filter((v, i) => v && st.slug[i]).length : 0} />}
       {hover && st && !pick && (
         <div className="h-tip" style={{ left: hover.x, top: hover.y }}>{hoverText(hover)}</div>
       )}
@@ -308,7 +308,7 @@ export default function HistoryApp() {
   );
 }
 
-function About({ onClose, built, draft, fb }: { onClose: () => void; built?: string; draft: number; fb: number }) {
+function About({ onClose, built, draft, windows, fb }: { onClose: () => void; built?: string; draft: number; windows: number; fb: number }) {
   return (
     <div className="h-about" role="dialog" aria-label="About CartaHistoria">
       <button className="x" onClick={onClose} aria-label="Close">×</button>
@@ -316,7 +316,7 @@ function About({ onClose, built, draft, fb }: { onClose: () => void; built?: str
       <p>Every state&apos;s borders from 6000 BCE to 2026, one year at a time, on a grid of 524,441 hexagons of about 253 km² each (H3 resolution 5) that covers the world&apos;s land.</p>
       <p>The borders start from <a href="https://seshat-db.com/" target="_blank" rel="noopener">Cliopatria</a>, the Seshat Global History Databank&apos;s polity shapes (CC BY 4.0), corrected, split and dated year by year from Wikipedia, read page by page; each state&apos;s page lists the pages behind it.</p>
       <p>A state keeps one colour for life, the conventional one where there is one (Rome red, France blue). A lighter tint of a state&apos;s colour is its vassal; member states (an Imperial Estate, a Soviet republic) keep their own colour inside their realm&apos;s border; hatching in a state&apos;s colour is land it occupies; a blend of two colours with a fine hatch is land they are fighting over; grey is nobody&apos;s land; dotted pastels are archaeological cultures, not states. Land a state gains is outlined in orange for its first year.</p>
-      <p className="muted">Data of {built ?? "…"}{draft ? `; ${draft} of 119 windows are still drafts under review` : ""}{fb ? `, and ${fb.toLocaleString("en-US")} states have a provisional colour` : ""}. Basemap © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>
+      <p className="muted">Data of {built ?? "…"}{draft ? `; ${draft} of ${windows} windows are still drafts under review` : ""}{fb ? `, and ${fb.toLocaleString("en-US")} states have a provisional colour` : ""}. Basemap © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>
     </div>
   );
 }

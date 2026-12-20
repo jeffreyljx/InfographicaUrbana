@@ -139,7 +139,7 @@ export default function HistoryYears({ year, onYear, changed, captions, statesAl
         <input type="range" min={0} max={10000} step={1} value={Math.round(yearToPos(year) * 10000)} onChange={e => pick(posToYear(Number(e.target.value) / 10000))}
           onKeyDown={keys} aria-label="Year" aria-valuetext={fmtYear(year)} />
         <div className="cap-ticks" aria-hidden="true">
-          {YEAR_TICKS.map(t => <span key={t} style={{ left: `${yearToPos(t) * 100}%` }} className={tickClass(t)}>{t < 0 ? `${-t} BCE` : t}</span>)}
+          {YEAR_TICKS.map(t => <span key={t} style={{ left: `${yearToPos(t) * 100}%` }} className={tickClass(t)}>{fmtYear(t)}</span>)}
         </div>
       </div>}
     </section>
