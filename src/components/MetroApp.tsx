@@ -6,12 +6,14 @@ import "./timeCapsule.css";
 import "./metro.css";
 import { loadMetro, kmOpenBySystem, stationKey, stationByKey, type MetroData } from "@/lib/metro";
 import { setBasemap, type Basemap } from "./towerMap";
+import { trackCredit } from "./mapCredit";
 import { createMetroMap, addMetroLayers, setMetroYear, setSystemDots, setSelectedStation, SYSTEM_ZOOM, NEW_COLOR } from "./metroMap";
 import { STRUCT_ZOOM } from "./metroStructures";
 import MetroYears from "./MetroYears";
 import MetroPanel, { type MetroPick } from "./MetroPanel";
 import MetroSearch from "./MetroSearch";
 import Nav from "./Nav";
+import GuideHint from "./GuideHint";
 
 const WORLD: { center: [number, number]; zoom: number } = { center: [40, 28], zoom: 1.9 };
 /** Keep what was picked clear of the panel (right, or bottom sheet on a phone) and of the year dock. */
@@ -55,11 +57,12 @@ export default function MetroApp() {
   useEffect(() => {
     if (!mapEl.current || mapRef.current) return;
     const map = createMetroMap(mapEl.current, WORLD.center, WORLD.zoom);
+    const untrack = trackCredit(map);   // phones: buttons sit above the open credit line
     mapRef.current = map;
     map.on("load", () => setMapReady(true));
     const check = () => { setZoomedOut(map.getZoom() < SYSTEM_ZOOM); setCloseIn(map.getZoom() >= STRUCT_ZOOM); };
     map.on("zoomend", check);
-    return () => { map.remove(); mapRef.current = null; };
+    return () => { untrack(); map.remove(); mapRef.current = null; };
   }, []);
 
   // basemap: vector map or satellite, shared with the tower map's choice
@@ -203,6 +206,7 @@ export default function MetroApp() {
           playFrom={scopeSys !== null ? data.systems[scopeSys].first - 1 : undefined} panelOpen={!!pick} />
       )}
       {data && pick && year !== null && <MetroPanel data={data} pick={pick} year={year} onPick={choose} onClose={close} />}
+      <GuideHint mode="transit" />
       {!data && <div className="loading">{failed ? "The metro map could not be loaded." : "Loading the world's metro lines…"}</div>}
     </div>
   );

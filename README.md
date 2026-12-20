@@ -1,6 +1,6 @@
 # InfographicaUrbana
 
-The world's cities in maps and figures, in four modes: **ScraperMap** (the tower map below, the site's name until 31 Oct 2026), **TransitMap** (`/metro/`, the world's metro lines year by year), **IndustryMap** (`/industry/`, the cities that trade and make the most) and **CartaHistoria** (`/history/`, every state's borders year by year since 6000 BCE). The modes are listed in `src/lib/modes.ts`, with the site's name and address. The logo is drawn in `src/components/Logo.tsx`; `node scripts/brand/make-icons.mjs` redraws the favicon, app icons and link-preview image from it.
+The world's cities in maps and figures, in four modes: **ScraperMap** (the tower map below, the site's name until 31 Oct 2026), **TransitMap** (`/metro/`, the world's metro lines year by year), **IndustryMap** (`/industry/`, the cities that trade and make the most) and **CartaHistoria** (`/history/`, every state's borders year by year since 6000 BCE). The modes are listed in `src/lib/modes.ts`, with the site's name and address. Each mode has a guide, a short page on what its map shows and how to use it, with a demo clip and its year dock explained: `/guide/`, `/metro/guide/`, `/industry/guide/` and `/history/guide/` (`src/components/Guide.tsx`; figures from `src/lib/guideData.ts`). The clips and dock pictures in `public/guide/` are recorded from a local build by `node scripts/guide/capture.mjs http://localhost:3456`, which needs ffmpeg and network access to the basemap tiles. The logo is drawn in `src/components/Logo.tsx`; `node scripts/brand/make-icons.mjs` redraws the favicon, app icons and link-preview image from it.
 
 ## ScraperMap
 
@@ -20,6 +20,8 @@ data/                data.br.partNN — the dataset, packed (towers, details, pl
 scripts/build_data.py   master CSV → JSON   (python3, pandas)
 scripts/pack-data.mjs   JSON → data/data.br.partNN
 scripts/prebuild.mjs    parts → public/data + src/data; copies MapLibre worker (runs on install/build)
+scripts/client-data.mjs lighter copies the map pages load first (places-map, states-core/alt, geo-map.bin,
+                        metro-map/more.json), derived from the committed files on every build and `npm run dev`
 src/app/             routes
 src/components/      MapApp (client map), Panel, Chooser, Filters, Search, Legend, Nav, Shell, TowerTable
 src/lib/             types, data loaders (server), client loaders, formatting, colours

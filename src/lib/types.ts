@@ -142,3 +142,10 @@ export interface Places {
   districts: DistrictAgg[];
   totals: { towers: number; completed: number; cities: number; districts: number; countries: number; supertall: number; with_photo: number };
 }
+/** src/data/places-map.json (scripts/client-data.mjs): the little of places.json that the map and its Filters use, so
+ * the map page's JS doesn't carry the whole file. */
+export interface MapPlaces {
+  totals: Places["totals"];
+  cities: Pick<CityAgg, "name" | "completed" | "bbox">[];
+  districts: Pick<DistrictAgg, "city" | "name" | "completed" | "bbox">[];
+}

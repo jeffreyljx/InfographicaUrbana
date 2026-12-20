@@ -1,11 +1,11 @@
 "use client";
 import { useMemo } from "react";
 import type { TowerIndex, TowerRow } from "@/lib/types";
-import places from "@/data/places.json";
-import type { Places } from "@/lib/types";
+import places from "@/data/places-map.json";
+import type { MapPlaces } from "@/lib/types";
 import { COMPLETED } from "@/lib/timeCapsule";
 
-const PLACES = places as unknown as Places;
+const PLACES = places as unknown as MapPlaces;
 
 export interface FilterState {
   statuses: Set<number>;        // indices into idx.statuses

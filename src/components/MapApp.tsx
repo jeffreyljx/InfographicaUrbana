@@ -6,6 +6,7 @@ import "./timeCapsule.css";
 import { towerSlug, type Tower, type TowerIndex, type TowerRow, type DetailsFile } from "@/lib/types";
 import { loadIndex, loadDetails, resolveRow, norm, detailFor } from "@/lib/client";
 import { createMap, addTowerLayers, rowsToGeoJSON, setTowerData, setSelected, setBasemap, setBoundary, setCapsuleYear, setCapsuleLost, setTowersVisible, type Basemap } from "./towerMap";
+import { trackCredit } from "./mapCredit";
 import { boundaryFor } from "@/lib/boundary";
 import { setSkyline } from "./skylineLayer";
 import { setFootprint } from "./footprintLayer";
@@ -19,9 +20,10 @@ import { capsuleRange, standingIn, lostIn, perYear } from "@/lib/timeCapsule";
 import { lostRows, resolveLost } from "@/lib/lostTowers";
 import Legend from "./Legend";
 import Nav from "./Nav";
-import placesJson from "@/data/places.json";
-import type { Places } from "@/lib/types";
-const PLACES = placesJson as unknown as Places;
+import GuideHint from "./GuideHint";
+import placesJson from "@/data/places-map.json";
+import type { MapPlaces } from "@/lib/types";
+const PLACES = placesJson as unknown as MapPlaces;
 
 export interface MapAppProps {
   /** Pre-resolved tower for /tower/<slug> pages: panel renders before any data loads. */
@@ -150,9 +152,10 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
     if (!mapEl.current || mapRef.current) return;
     const view = initialTower ? { center: [initialTower.lon, initialTower.lat] as [number, number], zoom: 15.4 } : (initialView ?? WORLD);
     const map = createMap(mapEl.current, view.center, view.zoom);
+    const untrack = trackCredit(map);   // phones: buttons sit above the open credit line
     mapRef.current = map;
     map.on("load", () => setMapReady(true));
-    return () => { map.remove(); mapRef.current = null; };
+    return () => { untrack(); map.remove(); mapRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // initialView prop is only used for the first camera; deps intentionally empty.
@@ -303,8 +306,11 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
       <div ref={mapEl} className="map" aria-label="Map of skyscrapers" />
       <div className="topbar">
         <Search idx={idx} onPick={onSearchPick} norm={norm} />
-        <button className={"btn" + (filtersOpen ? " on" : "")} onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen}>
-          Filters{idx ? <span className="count">{filteredRows.length.toLocaleString()}</span> : null}
+        <button className={"btn" + (filtersOpen ? " on" : "")} onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen} title="Filters">
+          <svg className="fl-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5Z" />
+          </svg>
+          <span className="fl-label">Filters</span>{idx ? <span className="count">{filteredRows.length.toLocaleString()}</span> : null}
         </button>
         <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
           aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
@@ -360,12 +366,14 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
       )}
       {asOf !== null && range && (
         <TimeCapsule first={range.first} last={range.last} year={asOf} onYear={setAsOf} onClose={closeCapsule}
-          perYear={capsuleCounts} shown={filteredRows.length} lost={capsuleLost.map(r => r[1])} tallest={capsuleTallest} onPick={onSearchPick} panelOpen={!!selected} />
+          perYear={capsuleCounts} shown={filteredRows.length} lost={capsuleLost.map(r => r[1])} tallest={capsuleTallest} onPick={onSearchPick} panelOpen={!!selected}
+          scope={filters.city ? (filters.district ? `${filters.district}, ${filters.city}` : filters.city) : null} />
       )}
       {chooser && chooserTowers.length > 0 && (
         <Chooser towers={chooserTowers} at={chooser.at} onPick={id => select(id, false)} onClose={() => setChooser(null)} />
       )}
       {selected && <Panel tower={selected} onClose={close} />}
+      <GuideHint mode="scraper" skip={!!initialTower || !!initialView} />
       {!idx && <div className="loading">Loading {PLACES.totals.towers.toLocaleString("en-US")} towers…</div>}
     </div>
   );
