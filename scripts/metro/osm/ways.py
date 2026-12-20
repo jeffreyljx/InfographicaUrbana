@@ -5,7 +5,7 @@ import sys, json, os, time
 sys.path.insert(0, sys.argv[1]); D=sys.argv[1]+'/data'
 from pbf import *
 import osmium
-FIRST_WAY=63987482956; FIRST_REL=94485119388
+FIRST_WAY=64674713726; FIRST_REL=95529750235
 PART=int(sys.argv[2]); NP=int(sys.argv[3])
 want=set(json.load(open(D+'/rel_way_ids.json')))
 TAGS=[('railway','platform'),('public_transport','platform'),('public_transport','station'),('railway','station'),('railway','halt'),

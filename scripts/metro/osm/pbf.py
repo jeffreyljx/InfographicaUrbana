@@ -1,7 +1,7 @@
 # Shared helpers for reading the OpenStreetMap planet PBF on S3 by byte range
 import urllib.request, struct, zlib, time, concurrent.futures as cf
-URL='https://osm-pds.s3.amazonaws.com/planet-latest.osm.pbf'
-SIZE=95380942829
+URL='https://osm-pds.s3.amazonaws.com/2026/planet-261214.osm.pbf'
+SIZE=96463946993
 def rng(a,b,tries=8):
     for k in range(tries):
         try:
