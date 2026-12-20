@@ -12,7 +12,7 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 
 /** ScraperMap's guide (Jeffrey, 4 Nov 2026): what the map shows, how to use it, what the time capsule's bars count. */
 export default function ScraperGuide() {
-  const { totals, lost, counted, series } = scraperGuide();
+  const { totals, lost, counted, series, icons } = scraperGuide();
   const { first, last, values, peak } = series;
   const span = last - first;
   const x = (y: number) => (y - first) / span;
@@ -31,7 +31,7 @@ export default function ScraperGuide() {
       </Demo>
 
       <h2>What you can see</h2>
-      <p>Each dot is a tower, coloured by its height: 150 to 199 m, 200 to 299 m, 300 to 399 m, and 400 m or more (the key is at the bottom left). Zoomed out, towers close together gather into numbered circles; zoom in and they split into single pins, and the world&apos;s ten tallest stand up as small drawings at one shared scale. Completed towers show by default, and the filters add those topped out or under construction.</p>
+      <p>Each dot is a tower, coloured by its height: 150 to 199 m, 200 to 299 m, 300 to 399 m, and 400 m or more (the key is at the bottom left). Zoomed out, towers close together gather into numbered circles; zoom in and they split into single pins, and the world&apos;s {icons} tallest stand up as small drawings at one shared scale. Completed towers show by default, and the filters add those topped out or under construction.</p>
       <p>Click a tower for its card: height, floors, year, use, a photograph where a freely licensed one exists, and where it ranks in the world, its city and its district. The pages in the top bar rank every country, city and district by their towers, and Skylines sets the leading cities&apos; skylines side by side at one scale.</p>
       <p>Three switches change what the map draws. <b>Skyline extent</b> outlines each city&apos;s dense core, wherever five or more towers stand close together. <b>Metro footprint</b> shades the built-up land around each city, from ESA&apos;s WorldCover satellite map. The eye button hides the towers, so the shapes can be read on their own, and <b>Satellite</b> swaps the map for imagery.</p>
 

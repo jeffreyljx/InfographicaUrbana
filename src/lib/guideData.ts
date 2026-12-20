@@ -30,7 +30,9 @@ export function scraperGuide() {
   const values = new Array<number>(last - first + 1).fill(0);
   for (const y of years) values[y - first]++;
   const series: Series = { first, last, values, peak: peakOf(first, values) };
-  return { totals, lost: LOST_TOWERS.length, counted: years.length, series };
+  // the towers drawn as small elevations on the map (towerIcons.ts reads the same list)
+  const icons = (JSON.parse(readFileSync(join(process.cwd(), "public/tower-icons/index.json"), "utf8")) as { icons: unknown[] }).icons.length;
+  return { totals, lost: LOST_TOWERS.length, counted: years.length, series, icons };
 }
 
 /** TransitMap's year dock for the whole world: km of line opened each year, less closures. */
