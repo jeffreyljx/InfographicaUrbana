@@ -20,6 +20,8 @@ data/                data.br.partNN — the dataset, packed (towers, details, pl
 scripts/build_data.py   master CSV → JSON   (python3, pandas)
 scripts/pack-data.mjs   JSON → data/data.br.partNN
 scripts/prebuild.mjs    parts → public/data + src/data; copies MapLibre worker (runs on install/build)
+scripts/client-data.mjs lighter copies the map pages load first (places-map, states-core/alt, geo-map.bin,
+                        metro-map/more.json), derived from the committed files on every build and `npm run dev`
 src/app/             routes
 src/components/      MapApp (client map), Panel, Chooser, Filters, Search, Legend, Nav, Shell, TowerTable
 src/lib/             types, data loaders (server), client loaders, formatting, colours

@@ -46,7 +46,7 @@
 .filters-note { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--fg-3); }
 
 @media (max-width: 720px) {
-  .btn.capsule-open, .btn.capsule-open.with-panel { left: 50%; bottom: 12px; }
+  .btn.capsule-open, .btn.capsule-open.with-panel { left: 50%; bottom: calc(12px + var(--credit-h, 0px)); }  /* above the open credit line (mapCredit.ts) */
   .capsule, .capsule.with-panel { left: 12px; right: 12px; bottom: 12px; width: auto; transform: none; padding: 8px 10px 2px; }
   .cap-head { gap: 10px; }
   .cap-year { width: 64px; font-size: 24px; }
@@ -54,4 +54,5 @@
   .cap-key { font-size: 11px; gap: 8px; }
   .capsule.min, .capsule.min.with-panel { max-width: none; padding: 6px 8px; }
   .app.capsule-on .maplibregl-ctrl-bottom-left, .app.capsule-on .maplibregl-ctrl-bottom-right { bottom: calc(var(--capsule-h, 140px) + 12px); }
+  .app.capsule-on .maplibregl-ctrl-bottom-left { bottom: calc(var(--capsule-h, 140px) + 12px + var(--credit-h, 0px)); }
 }

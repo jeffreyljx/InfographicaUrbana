@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { norm } from "@/lib/client";
-import { yearsSpan, TYPE_LABEL, type HistStates } from "@/lib/history";
+import { yearsSpan, TYPE_LABEL, loadAltNames, type HistStates } from "@/lib/history";
 
 const fold = (s: string) => norm(s).replace(/['’`ʻʼ]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -11,16 +11,20 @@ export default function HistorySearch({ st, onPick }: { st: HistStates | null; o
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const box = useRef<HTMLDivElement>(null);
+  // the other names come in their own file, fetched when the box is first touched; until then it searches main names
+  const [alt, setAlt] = useState<string[][] | null>(null);
+  const wantAlt = () => { if (!alt) loadAltNames().then(setAlt, () => {}); };
 
   const hay = useMemo(() => {
     if (!st) return [];
     const out: { i: number; key: string; name: string; alt: string }[] = [];
     for (let k = 0; k < st.count; k++) {
       if (!st.slug[k] || st.first[k] === null) continue;   // only states drawn on the map
-      out.push({ i: k + 1, key: fold([st.name[k], ...st.alt[k]].join(" | ")), name: fold(st.name[k]), alt: st.alt[k].join(" ") });
+      const other = alt?.[k] ?? [];
+      out.push({ i: k + 1, key: fold([st.name[k], ...other].join(" | ")), name: fold(st.name[k]), alt: other.join(" ") });
     }
     return out;
-  }, [st]);
+  }, [st, alt]);
 
   const results = useMemo(() => {
     const n = fold(q);
@@ -43,7 +47,7 @@ export default function HistorySearch({ st, onPick }: { st: HistStates | null; o
     <div className="search" ref={box}>
       <input
         type="search" placeholder={st ? "Search a state, empire, dynasty or culture…" : "Loading the states…"} value={q}
-        onChange={e => { setQ(e.target.value); setOpen(true); }} onFocus={() => setOpen(true)}
+        onChange={e => { setQ(e.target.value); setOpen(true); wantAlt(); }} onFocus={() => { setOpen(true); wantAlt(); }} onPointerDown={wantAlt}
         onKeyDown={e => {
           if (e.key === "ArrowDown") { e.preventDefault(); setActive(a => Math.min(a + 1, results.length - 1)); }
           else if (e.key === "ArrowUp") { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
