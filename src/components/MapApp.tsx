@@ -4,9 +4,10 @@ import type { Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./timeCapsule.css";
 import { towerSlug, type Tower, type TowerIndex, type TowerRow, type DetailsFile } from "@/lib/types";
-import { loadIndex, loadDetails, resolveRow, norm, detailFor } from "@/lib/client";
-import { createMap, addTowerLayers, rowsToGeoJSON, setTowerData, setSelected, setBasemap, setBoundary, setCapsuleYear, setCapsuleLost, setTowersVisible, type Basemap } from "./towerMap";
+import { loadIndex, loadDetails, resolveRow, detailFor } from "@/lib/client";
+import { createMap, addTowerLayers, rowsToGeoJSON, setTowerData, setSelected, setBasemap, setBoundary, setCapsuleYear, setCapsuleLost, setTowersVisible } from "./towerMap";
 import { boundaryFor } from "@/lib/boundary";
+import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import { setSkyline } from "./skylineLayer";
 import { setFootprint } from "./footprintLayer";
 import { addTowerIcons } from "./towerIcons";
@@ -56,7 +57,7 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
   const [chooser, setChooser] = useState<{ ids: number[]; at: { x: number; y: number } } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
-  const [basemap, setBasemapState] = useState<Basemap>("map");
+  const [basemap, toggleBasemap] = useBasemap();
   const [skyline, setSkylineOn] = useState(false);
   /** "Display metro footprint": the built-up land around every city (remembered per browser; ?footprint=1 turns it on). */
   const [footprint, setFootprintOn] = useState(false);
@@ -159,13 +160,10 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
 
   // ---- basemap: vector map or satellite imagery (remembered per browser) ----
   useEffect(() => {
-    try { if (localStorage.getItem("scrapermap.basemap") === "satellite") setBasemapState("satellite"); } catch { /* storage unavailable */ }
-  }, []);
-  useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     setBasemap(map, basemap);
-    try { localStorage.setItem("scrapermap.basemap", basemap); } catch { /* storage unavailable */ }
+    saveBasemap(basemap);
   }, [mapReady, basemap]);
 
   // ---- skyline extent: every dense pocket of 5+ towers, in any city (remembered per browser; ?skyline=1 turns it on) ----
@@ -302,19 +300,11 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
       <Nav active="map" />
       <div ref={mapEl} className="map" aria-label="Map of skyscrapers" />
       <div className="topbar">
-        <Search idx={idx} onPick={onSearchPick} norm={norm} />
+        <Search idx={idx} onPick={onSearchPick} />
         <button className={"btn" + (filtersOpen ? " on" : "")} onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen}>
           Filters{idx ? <span className="count">{filteredRows.length.toLocaleString()}</span> : null}
         </button>
-        <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
-          aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            {basemap === "satellite"
-              ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" strokeLinejoin="round" />
-              : <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z" /></>}
-          </svg>
-          <span className="bm-label">{basemap === "satellite" ? "Map" : "Satellite"}</span>
-        </button>
+        <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
         <button className={"btn skyline" + (skyline ? " on" : "")} onClick={toggleSkyline} aria-pressed={skyline}
           title={skyline ? "Hide the skyline extents" : "Display skyline extent: wherever 5 or more towers stand close together"}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">

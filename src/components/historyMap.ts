@@ -1,7 +1,7 @@
 "use client";
 import type { FeatureCollection, Point } from "geojson";
-import { Map as MLMap, AttributionControl, NavigationControl, ScaleControl, setWorkerUrl, type GeoJSONSource, type LayerSpecification } from "maplibre-gl";
-import { STYLE_URL, warmBasemap, registerOwnLayer } from "./towerMap";
+import type { Map as MLMap, GeoJSONSource, LayerSpecification } from "maplibre-gl";
+import { createBaseMap, registerOwnLayer, INK, SAT_TILES, SAT_ATTR } from "./basemap";
 import type { HistoryLayer } from "./historyLayer";
 
 /* The /history map: the site's basemap (OpenFreeMap Positron, warmed by warmBasemap) reduced to water and rivers, since
@@ -18,42 +18,20 @@ const BLANK_STYLE = {
   layers: [{ id: "bg", type: "background" as const, paint: { "background-color": SEA } }],
 };
 const SAT_ID = "history-sat";
-const SAT_TILES = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
-const SAT_ATTR = 'Imagery © <a href="https://www.esri.com/" target="_blank" rel="noopener">Esri</a>, Maxar, Earthstar Geographics';
 export const CAPITALS = "history-capitals";
 for (const id of ["history-cells", CAPITALS, SAT_ID]) registerOwnLayer(id);
 
 /** basemap layers kept: the sea, lakes and rivers */
 const keep = (l: LayerSpecification) => l.type === "background" || ((l.type === "fill" || l.type === "line") && /water/.test(l.id) && !/name|label/.test(l.id));
 
-let workerSet = false;
 export function createHistoryMap(container: HTMLDivElement, center: [number, number], zoom: number): MLMap {
-  if (!workerSet) { setWorkerUrl("/maplibre/maplibre-gl-worker.mjs"); workerSet = true; }
-  const map = new MLMap({
-    container, style: STYLE_URL, center, zoom, minZoom: 0.3, maxZoom: 10, attributionControl: false, hash: false,
-    dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true,
+  const map = createBaseMap(container, center, zoom, {
+    options: { minZoom: 0.3, maxZoom: 10, dragRotate: false, pitchWithRotate: false, touchPitch: false, renderWorldCopies: true },
+    attribution: 'Borders from <a href="https://seshat-db.com/" target="_blank" rel="noopener">Cliopatria</a> (Seshat, CC BY 4.0) and Wikipedia',
+    blank: BLANK_STYLE,
+    onStyle: plainBasemap,
   });
   map.touchZoomRotate.disableRotation();
-  let styleFailed = false;
-  map.on("style.load", () => {
-    if (styleFailed) return;
-    warmBasemap(map);
-    plainBasemap(map);
-  });
-  map.on("error", (e) => {
-    if (styleFailed || map.isStyleLoaded()) return;
-    const err = (e as unknown as { error?: Error & { url?: string } }).error;
-    if (!err?.url || !err.url.startsWith(STYLE_URL)) return;
-    styleFailed = true;
-    map.setStyle(BLANK_STYLE as unknown as string);
-  });
-  map.addControl(new AttributionControl({
-    compact: true,
-    customAttribution: 'Borders from <a href="https://seshat-db.com/" target="_blank" rel="noopener">Cliopatria</a> (Seshat, CC BY 4.0) and Wikipedia',
-  }), "bottom-right");
-  map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
-  map.addControl(new NavigationControl({ showCompass: false }), "bottom-left");
-  (window as unknown as { __map?: MLMap }).__map = map;
   return map;
 }
 
@@ -86,7 +64,7 @@ export function addHistoryLayers(map: MLMap, layer: HistoryLayer) {
       paint: {
         "circle-radius": ["interpolate", ["linear"], ["zoom"], 1, 2.2, 4, 3.4, 8, 5],
         "circle-color": "#FFF8F3",
-        "circle-stroke-color": "#2B1D17",
+        "circle-stroke-color": INK,
         "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 1, 1.2, 6, 1.8],
       },
     });

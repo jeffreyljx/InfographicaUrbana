@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useDockHeight, CapPlay } from "./CapsuleMin";
 import { fmtKm } from "@/lib/metro";
 import CapsuleMin, { useCapsuleMin } from "./CapsuleMin";
 
@@ -53,14 +54,7 @@ export default function MetroYears({ first, last, year, onYear, perYear, kmOpen,
   };
   const pick = (y: number) => { setPlaying(false); onYear(Math.min(last, Math.max(first, y))); };
 
-  const dock = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = dock.current, app = el?.parentElement;
-    if (!el || !app || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => app.style.setProperty("--capsule-h", `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => { ro.disconnect(); app.style.removeProperty("--capsule-h"); };
-  }, []);
+  const dock = useDockHeight();
 
   const chart = useRef<SVGSVGElement>(null);
   const fromPointer = (e: PointerEvent<SVGSVGElement>) => {
@@ -75,11 +69,7 @@ export default function MetroYears({ first, last, year, onYear, perYear, kmOpen,
   return (
     <section ref={dock} className={"capsule metro-dock" + (panelOpen ? " with-panel" : "") + (min ? " min" : "")} aria-label="Metro networks by year">
       <div className="cap-head">
-        <button className="cap-play" onClick={play} aria-label={playing ? "Pause" : year >= last ? "Play from " + (playFrom ?? first) : "Play"} title={playing ? "Pause" : "Play through the years"}>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            {playing ? <path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor" /> : <path d="M4.5 2.2v11.6L13.6 8z" fill="currentColor" />}
-          </svg>
-        </button>
+        <CapPlay playing={playing} onClick={play} from={year >= last ? String(playFrom ?? first) : null} />
         <div className="cap-year" title="The metro lines open in this year, each stretch drawn from the year it opened">{year}</div>
         <div className="cap-facts">
           <div><b>{fmtKm(kmOpen)} km</b> of metro {kmOpen > 0 ? <>in {scope ? <span className="place">{where}</span> : where}</> : null} by {year}{added > 0.05 && <span className="cap-new"> · {fmtKm(added)} km new</span>}</div>

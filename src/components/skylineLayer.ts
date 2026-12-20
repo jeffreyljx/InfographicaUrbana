@@ -1,7 +1,7 @@
 "use client";
 import type { FeatureCollection } from "geojson";
 import { Popup, type Map as MLMap, type MapLayerMouseEvent, type LayerSpecification, type GeoJSONSource, type FilterSpecification } from "maplibre-gl";
-import { registerOwnLayer, type Basemap } from "./towerMap";
+import { registerOwnLayer, type Basemap } from "./basemap";
 import { areaKm2 } from "@/lib/geoArea";
 
 /**

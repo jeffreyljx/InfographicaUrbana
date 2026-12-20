@@ -1,7 +1,7 @@
 "use client";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import { Map as MLMap, AttributionControl, NavigationControl, ScaleControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from "maplibre-gl";
-import { STYLE_URL, warmBasemap, registerOwnLayer } from "./towerMap";
+import type { Map as MLMap, GeoJSONSource, MapMouseEvent, ExpressionSpecification } from "maplibre-gl";
+import { createBaseMap, registerOwnLayer, INK, HALO, NEW_COLOR } from "./basemap";
 import { NEVER_YEAR, type MetroData } from "@/lib/metro";
 import { addStructureLayers, setStructureYear, STRUCT_CLICK } from "./metroStructures";
 
@@ -16,44 +16,19 @@ import { addStructureLayers, setStructureYear, STRUCT_CLICK } from "./metroStruc
  * as one stripe and other colours as stripes side by side. The bundle's members and their opening years ride on each
  * feature (l0…, y0…, x0…), so its width and each stripe's offset follow the year. */
 
-const LAND = "#E6D6CF";
-const BLANK_STYLE = {
-  version: 8 as const,
-  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: {},
-  layers: [{ id: "bg", type: "background" as const, paint: { "background-color": LAND } }],
-};
 /** stretches opened in the chosen year glow in the time capsule's new-this-year orange */
-export const NEW_COLOR = "#E2560F";
-const INK = "#2B1D17";
-const HALO = "#FAF4F1";
+export { NEW_COLOR };
 /** below this zoom the systems show as dots; lines and dots cross-fade around it */
 export const SYSTEM_ZOOM = 6.5;
 
 const LAYERS = ["metro-systems", "metro-casing", "metro-new", "metro-lines", "metro-sel-line", "metro-stations", "metro-sel-station", "metro-station-labels", "metro-system-labels"];
 for (const id of LAYERS) registerOwnLayer(id);
 
-let workerSet = false;
 export function createMetroMap(container: HTMLDivElement, center: [number, number], zoom: number): MLMap {
-  if (!workerSet) { setWorkerUrl("/maplibre/maplibre-gl-worker.mjs"); workerSet = true; }
-  const map = new MLMap({ container, style: STYLE_URL, center, zoom, minZoom: 1.2, maxZoom: 19, attributionControl: false, hash: false });
-  let styleFailed = false;
-  map.on("style.load", () => warmBasemap(map));
-  map.on("error", (e) => {
-    if (styleFailed || map.isStyleLoaded()) return;
-    const err = (e as unknown as { error?: Error & { url?: string } }).error;
-    if (!err?.url || !err.url.startsWith(STYLE_URL)) return;
-    styleFailed = true;
-    map.setStyle(BLANK_STYLE as unknown as string);
+  return createBaseMap(container, center, zoom, {
+    options: { minZoom: 1.2, maxZoom: 19 },
+    attribution: 'Metro lines and stations © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · opening dates from Wikipedia',
   });
-  map.addControl(new AttributionControl({
-    compact: true,
-    customAttribution: 'Metro lines and stations © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · opening dates from Wikipedia',
-  }), "bottom-right");
-  map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
-  map.addControl(new NavigationControl({ showCompass: false }), "bottom-left");
-  (window as unknown as { __map?: MLMap }).__map = map;
-  return map;
 }
 
 /** One drawn stripe: the lines on its piece of corridor as [line, year its stretch there opened, year the line closed],

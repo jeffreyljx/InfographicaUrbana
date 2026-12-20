@@ -5,9 +5,10 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./timeCapsule.css";
 import "./metro.css";
 import { loadMetro, kmOpenBySystem, stationKey, stationByKey, type MetroData } from "@/lib/metro";
-import { setBasemap, type Basemap } from "./towerMap";
+import { setBasemap } from "./towerMap";
 import { createMetroMap, addMetroLayers, setMetroYear, setSystemDots, setSelectedStation, SYSTEM_ZOOM, NEW_COLOR } from "./metroMap";
 import { STRUCT_ZOOM } from "./metroStructures";
+import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import MetroYears from "./MetroYears";
 import MetroPanel, { type MetroPick } from "./MetroPanel";
 import MetroSearch from "./MetroSearch";
@@ -32,7 +33,7 @@ export default function MetroApp() {
   const [mapReady, setMapReady] = useState(false);
   const [year, setYear] = useState<number | null>(null);
   const [pick, setPick] = useState<MetroPick | null>(null);
-  const [basemap, setBasemapState] = useState<Basemap>("map");
+  const [basemap, toggleBasemap] = useBasemap();
   const [zoomedOut, setZoomedOut] = useState(true);
   const [closeIn, setCloseIn] = useState(false);
   const layersAdded = useRef(false);
@@ -64,13 +65,10 @@ export default function MetroApp() {
 
   // basemap: vector map or satellite, shared with the tower map's choice
   useEffect(() => {
-    try { if (localStorage.getItem("scrapermap.basemap") === "satellite") setBasemapState("satellite"); } catch { /* storage unavailable */ }
-  }, []);
-  useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     setBasemap(map, basemap);
-    try { localStorage.setItem("scrapermap.basemap", basemap); } catch { /* storage unavailable */ }
+    saveBasemap(basemap);
   }, [mapReady, basemap]);
 
   // ---- the year: km open per system, the dock's figures ----
@@ -177,15 +175,7 @@ export default function MetroApp() {
       <div ref={mapEl} className="map" aria-label="Map of the world's metro lines" />
       <div className="topbar">
         <MetroSearch data={data} onPick={choose} />
-        <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
-          aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            {basemap === "satellite"
-              ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" strokeLinejoin="round" />
-              : <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z" /></>}
-          </svg>
-          <span className="bm-label">{basemap === "satellite" ? "Map" : "Satellite"}</span>
-        </button>
+        <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
       </div>
       {data && zoomedOut && !pick && year !== null && (
         <div className="map-hint">Each dot is a city&apos;s metro in {year}, sized by its length. Zoom in, or search, to see the lines and stations; Play to watch them grow from {data.first}.</div>

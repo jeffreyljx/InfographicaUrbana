@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type PointerEvent, type KeyboardEvent } from "react";
+import { useDockHeight, CapPlay } from "./CapsuleMin";
 import CapsuleMin, { useCapsuleMin } from "./CapsuleMin";
 import { fmtYear, posToYear, yearToPos, YEAR_TICKS, FIRST_YEAR, LAST_YEAR, fmtArea, undated, type Caption } from "@/lib/history";
 
@@ -65,14 +66,7 @@ export default function HistoryYears({ year, onYear, changed, captions, statesAl
   };
   const pick = (y: number) => { setPlaying(false); onYear(Math.min(LAST_YEAR, Math.max(FIRST_YEAR, y))); };
 
-  const dock = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = dock.current, app = el?.parentElement;
-    if (!el || !app || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => app.style.setProperty("--capsule-h", `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => { ro.disconnect(); app.style.removeProperty("--capsule-h"); };
-  }, []);
+  const dock = useDockHeight();
 
   // the chart: land changed per bin of the slider (square root, so the world wars don't flatten everything else)
   const bars = useMemo(() => {
@@ -107,11 +101,7 @@ export default function HistoryYears({ year, onYear, changed, captions, statesAl
   return (
     <section ref={dock} className={"capsule metro-dock h-dock" + (panelOpen ? " with-panel" : "") + (min ? " min" : "")} aria-label="Borders by year">
       <div className="cap-head">
-        <button className="cap-play" onClick={play} aria-label={playing ? "Pause" : year >= LAST_YEAR ? "Play from 6000 BCE" : "Play"} title={playing ? "Pause" : "Play through the years"}>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            {playing ? <path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor" /> : <path d="M4.5 2.2v11.6L13.6 8z" fill="currentColor" />}
-          </svg>
-        </button>
+        <CapPlay playing={playing} onClick={play} from={year >= LAST_YEAR ? "6000 BCE" : null} />
         <div className="cap-year h-year" title="The borders at the end of this year">{yearLabel}</div>
         <div className="cap-facts">
           <div><b>{statesAlive.toLocaleString("en-US")} states</b> hold {fmtArea(cellsHeld)}{!ready && <span className="muted"> · loading…</span>}</div>

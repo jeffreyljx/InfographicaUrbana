@@ -1,7 +1,7 @@
 "use client";
 import type { Feature, FeatureCollection, Geometry, Point } from "geojson";
 import { Popup, type Map as MLMap, type GeoJSONSource, type ExpressionSpecification, type MapMouseEvent } from "maplibre-gl";
-import { registerOwnLayer } from "./towerMap";
+import { registerOwnLayer } from "./basemap";
 import type { MetroData } from "@/lib/metro";
 
 /* Station structures and exits on the /metro map, zoomed in: each line's station box in the line's colour, halls and

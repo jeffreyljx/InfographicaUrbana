@@ -13,6 +13,7 @@ import { CellGrid, xToLng, yToLat, lngToX, latToY } from "@/lib/historyGrid";
 import { HistoryLayer } from "./historyLayer";
 import { HistoryLabels } from "./historyLabels";
 import { createHistoryMap, addHistoryLayers, setCapitals, setHistoryBasemap } from "./historyMap";
+import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import HistoryYears from "./HistoryYears";
 import HistoryPanel, { type PanelNow } from "./HistoryPanel";
 import HistorySearch from "./HistorySearch";
@@ -45,7 +46,7 @@ export default function HistoryApp() {
   const [year, setYearState] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [pick, setPick] = useState<number | null>(null);
-  const [basemap, setBasemapState] = useState<"map" | "satellite">("map");
+  const [basemap, toggleBasemap] = useBasemap();
   const [hover, setHover] = useState<Hover | null>(null);
   const [about, setAbout] = useState(false);
   const labels = useRef<HistoryLabels | null>(null);
@@ -87,9 +88,6 @@ export default function HistoryApp() {
     map.on("load", () => setMapReady(true));
     return () => { map.remove(); mapRef.current = null; };
   }, []);
-  useEffect(() => {
-    try { if (localStorage.getItem("scrapermap.basemap") === "satellite") setBasemapState("satellite"); } catch { /* storage unavailable */ }
-  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -103,7 +101,7 @@ export default function HistoryApp() {
     const map = mapRef.current;
     if (!map || !mapReady || !base || !layersAdded.current) return;
     setHistoryBasemap(map, base.layer, basemap);
-    try { localStorage.setItem("scrapermap.basemap", basemap); } catch { /* storage unavailable */ }
+    saveBasemap(basemap);
   }, [mapReady, base, basemap]);
 
   // ---- the year: load its window, bring the timeline there ----
@@ -284,15 +282,7 @@ export default function HistoryApp() {
         <button className={"btn" + (about ? " on" : "")} onClick={() => setAbout(a => !a)} aria-expanded={about} title="How this map is made">
           <span>About</span>
         </button>
-        <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
-          aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            {basemap === "satellite"
-              ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" strokeLinejoin="round" />
-              : <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z" /></>}
-          </svg>
-          <span className="bm-label">{basemap === "satellite" ? "Map" : "Satellite"}</span>
-        </button>
+        <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
       </div>
       {about && <About onClose={() => setAbout(false)} built={base?.idx.built} draft={base ? base.idx.windows.filter(w => w.src === "draft").length : 0} fb={st ? st.fb.filter((v, i) => v && st.slug[i]).length : 0} />}
       {hover && st && !pick && (

@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useDockHeight, CapPlay } from "./CapsuleMin";
 import { fmtHeight } from "@/lib/format";
 import CapsuleMin, { useCapsuleMin } from "./CapsuleMin";
 
@@ -51,15 +52,7 @@ export default function TimeCapsule({ first, last, year, onYear, onClose, perYea
   };
   const pick = (y: number) => { setPlaying(false); onYear(Math.min(last, Math.max(first, y))); };
 
-  // the dock's height, as --capsule-h on the map app, so the map's corner controls can sit above it on a phone
-  const dock = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const el = dock.current, app = el?.parentElement;
-    if (!el || !app || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => app.style.setProperty("--capsule-h", `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => { ro.disconnect(); app.style.removeProperty("--capsule-h"); };
-  }, []);
+  const dock = useDockHeight();
 
   // the chart: bar i is centred where the slider's thumb stands for year first + i; click or drag on it to choose a year
   const chart = useRef<SVGSVGElement>(null);
@@ -75,11 +68,7 @@ export default function TimeCapsule({ first, last, year, onYear, onClose, perYea
   return (
     <section ref={dock} className={"capsule" + (panelOpen ? " with-panel" : "") + (min ? " min" : "")} aria-label="Time capsule">
       <div className="cap-head">
-        <button className="cap-play" onClick={play} aria-label={playing ? "Pause" : year >= last ? "Play from " + first : "Play"} title={playing ? "Pause" : "Play through the years"}>
-          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-            {playing ? <path d="M4 2.5h3v11H4zM9 2.5h3v11H9z" fill="currentColor" /> : <path d="M4.5 2.2v11.6L13.6 8z" fill="currentColor" />}
-          </svg>
-        </button>
+        <CapPlay playing={playing} onClick={play} from={year >= last ? String(first) : null} />
         <div className="cap-year" title="Each tower is shown from the year it was completed until the year it came down, if it has">{year}</div>
         <div className="cap-facts">
           <div>
