@@ -5,7 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./industry.css";
 import Nav from "./Nav";
 import GuideHint from "./GuideHint";
-import { setBasemap, type Basemap } from "./towerMap";
+import { setBasemap } from "./towerMap";
 import { createIndustryMap, addIndustryLayers, setIndustryPoints, setIndustrySelected, radiusAt, type IndPoint } from "./industryMap";
 import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import { money, moneyK, site } from "@/lib/industryFormat";
