@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Shell from "@/components/Shell";
 import IndustryBars from "@/components/IndustryBars";
 import { TradeTable, ExportTable, CountryTradeTable, type TradeTableRow, type ExportTableRow, type CountryTradeTableRow } from "@/components/IndustryTable";
-import { usd, tickMoney, find, sentence, href, how, tradeBar, exportBar, countryTradeBar, countryMapHref, FxTable, IndustryLinks } from "@/components/industryParts";
+import { tickBn, tickMoney, find, sentence, href, how, tradeBar, exportBar, countryTradeBar, countryMapHref, FxTable, IndustryLinks } from "@/components/industryParts";
 import { TRADE, EXPORTS_ONLY, ALL_EXPORTS, JAPAN_PORTS, CONTAINER_PORTS, COUNTRY_TRADE, money, site, citySlug, niceScale } from "@/lib/industry";
 import "@/components/industry.css";
 
@@ -86,7 +86,7 @@ export default function TradePage() {
       <section id="exports" className="ind-sec">
         <h2>Exports alone</h2>
         <p>Adds the places that publish exports but not imports: US metro areas, Turkish provinces, a Mexican state and an Indian district. US metros count exports where the exporter of record is based.</p>
-        <IndustryBars label="Goods exports, top 20 places" rows={exp20.map(exportBar)} {...expScale} tick={v => v === 0 ? "0" : usd(v)} />
+        <IndustryBars label="Goods exports, top 20 places" rows={exp20.map(exportBar)} {...expScale} tick={tickBn} />
         <details className="ind-more">
           <summary>The {EXPORTS_ONLY.length} places that publish exports only, with sources</summary>
           <ExportTable rows={exportRows} />
@@ -111,7 +111,7 @@ export default function TradePage() {
             <h3>Japan&apos;s busiest customs gateways, 2025</h3>
             <p className="ind-note">Japan publishes trade only by the port or airport where goods clear customs, so these are gateways rather than the cities where firms sit.</p>
             <div className="ib-legend" aria-hidden="true"><span><i className="c-ex" />Exports</span><span><i className="c-im" />Imports</span></div>
-            <IndustryBars label="Japan's trade by customs port or airport, top 10" {...japanScale} tick={v => v === 0 ? "0" : usd(v)}
+            <IndustryBars label="Japan's trade by customs port or airport, top 10" {...japanScale} tick={tickBn}
               rows={japan10.map(r => ({
                 label: r.port, segs: [{ v: r.exports_usd_bn, cls: "c-ex" }, { v: r.imports_usd_bn, cls: "c-im" }], value: money(r.total_usd_bn),
                 title: `${r.port}, ${r.year}: exports ${money(r.exports_usd_bn)}, imports ${money(r.imports_usd_bn)}, total ${money(r.total_usd_bn)}. Counted where goods clear customs.`,

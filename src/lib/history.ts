@@ -11,6 +11,11 @@
  */
 
 export const FIRST_YEAR = -6000;
+/** km² per H3 res-5 cell, and the equator in km (the Web Mercator square's side) */
+export const CELL_KM2 = 252.9, EQUATOR_KM = 40075.017;
+/** each cell's disc radius at the equator in Mercator units (1.45 × the mean edge of an H3 res-5 hexagon): the layer
+ *  draws with it, and CellGrid.find counts a point farther than this from every centre as sea */
+export const DISC_R = 1.45 * 9.85 / EQUATOR_KM;
 export const LAST_YEAR = 2026;
 export const ST_DIRECT = 0, ST_VASSAL = 1, ST_CONSTITUENT = 2, ST_OCCUPIED = 3, ST_CONTESTED = 4;
 export const STATUS_NAME = ["", "vassal", "constituent", "occupied", "contested"];
@@ -49,6 +54,10 @@ export interface Geo {
 }
 
 export const TYPE_LABEL: Record<string, string> = { s: "State", d: "Dynasty", c: "Archaeological culture", k: "Colony", r: "Rebel state", u: "Association", n: "Named party" };
+/** a state file's type (as pack.py writes it) → the one-letter code states.json uses */
+export const TYPE_CODE: Record<string, string> = { state: "s", dynasty: "d", culture: "c", colony: "k", rebel: "r", umbrella: "u" };
+/** the label shown for a type code; an unknown type is a "State" */
+export const typeLabel = (code?: string) => (code && TYPE_LABEL[code]) || "State";
 
 /* ---------------------------------------------------------------- loading */
 
@@ -58,16 +67,13 @@ async function gunzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
   const ds = new DecompressionStream("gzip");
   return new Response(new Blob([buf]).stream().pipeThrough(ds)).arrayBuffer();
 }
-async function fetchBin(url: string): Promise<ArrayBuffer> {
+async function fetchOk(url: string): Promise<Response> {
   const r = await fetch(url);
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return gunzip(await r.arrayBuffer());
+  return r;
 }
-async function fetchJson<T>(url: string): Promise<T> {
-  const r = await fetch(url);
-  if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return r.json() as Promise<T>;
-}
+const fetchBin = async (url: string) => gunzip(await (await fetchOk(url)).arrayBuffer());
+const fetchJson = async <T,>(url: string) => (await fetchOk(url)).json() as Promise<T>;
 
 let indexP: Promise<HistIndex> | null = null;
 let statesP: Promise<HistStates> | null = null;
@@ -115,6 +121,33 @@ export function loadChunk(id: string): Promise<Chunk> {
     chunks.set(id, p);
     // keep the memory bounded: a decoded window is about 2.6 MB
     if (chunks.size > 8) chunks.delete(chunks.keys().next().value!);
+  }
+  return p;
+}
+
+/** A state's full record (public/history/state/<slug>.json): the panel fetches it, the state pages read it at build time. */
+export interface StateFile {
+  slug: string; name: string; native: string[]; alt: string[]; type: string; family: string;
+  start: { year: number; month?: number } | null; end: { year: number; month?: number } | null;
+  wikipedia: string | null; wikidata: string | null; colour: string; fb: number;
+  first: number | null; last: number | null; peak: number; peakYear: number | null;
+  predecessors: { slug: string; name: string; year: number | null; text: string }[];
+  successors: { slug: string; name: string; year: number | null; text: string }[];
+  capitals: { name: string; lon: number; lat: number; from: number; to: number }[];
+  rulers: { name: string; from: number; to: number; title?: string }[];
+  area: [number, number][];
+  ledger: { y: number; m?: number; t: string; x: string; cp?: string; cpn?: string; u?: string; c?: number }[];
+  wars: { name: string; from: number; to: number; outcome: string; u?: string }[];
+  certainty: { from: number; to: number; level: string; note: string }[];
+  sources: { url: string; title: string }[];
+}
+const files = new Map<string, Promise<StateFile>>();
+export function loadStateFile(slug: string): Promise<StateFile> {
+  let p = files.get(slug);
+  if (!p) {
+    p = fetchJson<StateFile>(`/history/state/${slug}.json`);
+    p.catch(() => files.delete(slug));
+    files.set(slug, p);
   }
   return p;
 }
@@ -211,11 +244,10 @@ function lowerBound(a: Int32Array, v: number) {
 }
 
 /** Land per owner in cells (index = owner id); a coastal cell counts for the share of it that is land. */
-export function areas(t: Timeline, P: number, land?: Float32Array): Float32Array {
+export function areas(t: Timeline, P: number, land: Float32Array): Float32Array {
   const a = new Float32Array(P + 1);
   const o = t.owner;
-  if (land) for (let i = 0; i < o.length; i++) a[o[i]] += land[i];
-  else for (let i = 0; i < o.length; i++) a[o[i]]++;
+  for (let i = 0; i < o.length; i++) a[o[i]] += land[i];
   return a;
 }
 
@@ -292,15 +324,26 @@ export function tint(hex: string, cf: number, dl: number, lmax = 0.94, lmin = 0)
 export const vassalTint = (hex: string) => tint(hex, 0.55, 0.12);
 export const cultureTint = (hex: string) => tint(hex, 0.4, 0.15);
 export const labelInk = (hex: string) => tint(hex, 0.9, -0.3, 1, 0.22);
-export function blend(a: string, b: string): string {
-  const A = rgbToOklab(hexToRgb(a)), B = rgbToOklab(hexToRgb(b));
-  return rgbToHex(oklabToRgb([(A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2]));
-}
+
+/* ---------------------------------------------------------------- links */
+
+/** a Wikipedia page's address from its title */
+export const wikiHref = (title: string) => `https://en.wikipedia.org/wiki/${encodeURIComponent(title.replace(/ /g, "_"))}`;
+/** a source link's text: its Wikipedia page's title, else its site */
+export const sourceTitle = (u: string) => {
+  try {
+    const m = /\/wiki\/([^#?]+)/.exec(u);
+    return m ? decodeURIComponent(m[1]).replace(/_/g, " ") : new URL(u).hostname.replace(/^www\.|^en\./, "");
+  } catch { return u; }
+};
+
+/** how many of the index's windows are still drafts under review */
+export const draftWindows = (w: { src: string }[]) => w.filter(x => x.src === "draft").length;
 
 /* ---------------------------------------------------------------- numbers */
 
 export const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US");
-export function fmtArea(cells: number, km2PerCell = 252.9): string {
+export function fmtArea(cells: number, km2PerCell = CELL_KM2): string {
   const km = cells * km2PerCell;
   if (km >= 1e6) return `${(km / 1e6).toFixed(km >= 1e7 ? 1 : 2)} million km²`;
   if (km >= 1e4) return `${fmtInt(Math.round(km / 1000) * 1000)} km²`;

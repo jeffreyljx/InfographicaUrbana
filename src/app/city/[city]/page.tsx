@@ -4,6 +4,7 @@ import Shell from "@/components/Shell";
 import TowerTable from "@/components/TowerTable";
 import DistrictsTable from "@/components/DistrictsTable";
 import { getPlaces, towersInCity } from "@/lib/data";
+import { fmtHeight } from "@/lib/format";
 
 export const dynamicParams = false;
 export function generateStaticParams() { return getPlaces().cities.map(c => ({ city: c.slug })); }
@@ -23,7 +24,7 @@ export default async function CityPage({ params }: { params: Promise<{ city: str
     <Shell active="cities">
       <div className="crumbs"><a href="/cities/">Cities</a> › <span className="place">{c.name}</span></div>
       <h1>{c.name}</h1>
-      <p className="lead">#{c.rank} in the world with {c.completed} completed skyscrapers of 150 m and taller, {c.count - c.completed} more in the pipeline, across {districts.length} districts. Tallest: {c.tallest_name}, {c.tallest_h}{"\u00a0"}m.</p>
+      <p className="lead">#{c.rank} in the world with {c.completed} completed skyscrapers of 150 m and taller, {c.count - c.completed} more in the pipeline, across {districts.length} districts. Tallest: {c.tallest_name}, {fmtHeight(c.tallest_h)}.</p>
       <p className="muted">
         {c.completed200
           ? <>{c.completed200} completed at 200 m+ (<a href="/cities/?min=200">#{c.rank200} in the world</a>){c.count200 > c.completed200 ? `, ${c.count200 - c.completed200} more in the pipeline` : ""}.</>

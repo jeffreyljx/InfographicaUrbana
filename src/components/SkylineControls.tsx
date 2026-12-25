@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { setUrlParams } from "@/lib/url";
+import { ChipGroup } from "./Threshold";
 
 export type SkylineSortKey = "area" | "towers" | "tallest" | "city";
 const SORTS: [SkylineSortKey, string][] = [["area", "Area"], ["towers", "Towers"], ["tallest", "Tallest"], ["city", "City"]];
@@ -28,29 +30,12 @@ export default function SkylineControls() {
     }
     const label = document.getElementById("skyscale-label");
     if (label) label.textContent = `${bar} km`;
-    const url = new URL(location.href);
-    if (sort === "area") url.searchParams.delete("sort"); else url.searchParams.set("sort", sort);
-    if (zoom === 1) url.searchParams.delete("zoom"); else url.searchParams.set("zoom", String(zoom));
-    history.replaceState(null, "", url);
+    setUrlParams({ sort: sort === "area" ? null : sort, zoom: zoom === 1 ? null : String(zoom) });
   }, [sort, zoom]);
   return (
     <div className="skyctl">
-      <div className="threshold skysort" role="group" aria-label="Sort cities by">
-        <span className="lbl" style={{ margin: 0 }}>Sort by</span>
-        <div className="chips">
-          {SORTS.map(([k, label]) => (
-            <button key={k} type="button" className={"chip" + (k === sort ? " on" : "")} aria-pressed={k === sort} onClick={() => setSort(k)}>{label}</button>
-          ))}
-        </div>
-      </div>
-      <div className="threshold skysort" role="group" aria-label="Zoom">
-        <span className="lbl" style={{ margin: 0 }}>Zoom</span>
-        <div className="chips">
-          {ZOOMS.map(([k, label]) => (
-            <button key={k} type="button" className={"chip" + (k === zoom ? " on" : "")} aria-pressed={k === zoom} onClick={() => setZoom(k)}>{label}</button>
-          ))}
-        </div>
-      </div>
+      <ChipGroup className="threshold skysort" ariaLabel="Sort cities by" label="Sort by" options={SORTS} value={sort} onPick={setSort} />
+      <ChipGroup className="threshold skysort" ariaLabel="Zoom" label="Zoom" options={ZOOMS} value={zoom} onPick={setZoom} />
     </div>
   );
 }

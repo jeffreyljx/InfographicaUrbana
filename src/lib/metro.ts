@@ -80,7 +80,7 @@ function decodePolyline(str: string): [number, number][] {
   return out;
 }
 
-export function km(a: [number, number], b: [number, number]): number {
+function km(a: [number, number], b: [number, number]): number {
   const R = 6371.0088, rad = Math.PI / 180;
   const dLat = (b[1] - a[1]) * rad, dLon = (b[0] - a[0]) * rad;
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * rad) * Math.cos(b[1] * rad) * Math.sin(dLon / 2) ** 2;
@@ -108,10 +108,11 @@ function lineColour(raw: string, id: string): string {
   return c;
 }
 
-/** URL-safe name for a station within its system: its English name (else its own), lower-case, letters kept in any script. */
+/** Search form of a name: no accents or case, apostrophes dropped and other punctuation as spaces ("King's Cross St. Pancras" → "kings cross st pancras"). */
+export const fold = (s: string) => s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/['’`]/g, "").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+/** URL-safe name for a station within its system: its English name (else its own), folded as for search, words joined by "-". */
 export function slugify(s: string): string {
-  return s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/['’`]/g, "")
-    .replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "") || "station";
+  return fold(s).replace(/ /g, "-") || "station";
 }
 
 export type Raw = {
@@ -329,4 +330,3 @@ export function neighbours(line: MetroLine, station: number): { prev: number | n
 export const fmtKm = (v: number) => v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1);
 export const fmtInt = (v: number) => Math.round(v).toLocaleString("en-US");
 export function stationLabel(st: MetroStation): string { return st.en || st.name; }
-export function lineLabel(l: MetroLine): string { return l.name; }

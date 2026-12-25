@@ -1,8 +1,11 @@
 "use client";
 import type { FeatureCollection } from "geojson";
-import { Popup, type Map as MLMap, type MapLayerMouseEvent, type LayerSpecification, type GeoJSONSource, type FilterSpecification } from "maplibre-gl";
-import { registerOwnLayer, type Basemap } from "./towerMap";
+import { Popup, type Map as MLMap, type MapLayerMouseEvent, type GeoJSONSource, type FilterSpecification } from "maplibre-gl";
+import { registerOwnLayer, type Basemap } from "./basemap";
 import { areaKm2 } from "@/lib/geoArea";
+import { fmtCount } from "@/lib/format";
+import { fetchJsonOnce } from "@/lib/client";
+import { TOWER_CLICK_LAYERS, basemapSlots, addWaterMasks, esc } from "./mapOverlay";
 
 /**
  * "Display skyline extent": every pocket of 5+ towers standing close together, drawn as a gold
@@ -37,7 +40,7 @@ interface SkylineProps {
   area_km2: number;
 }
 
-/** One keyframe of a city's extent in the time capsule (see scripts/skyline-years/build.py). */
+/** One keyframe of a city's extent in the time capsule (see scripts/skyline-years.mjs). */
 interface YearProps {
   city: string;
   from: number;          // first year shown
@@ -47,12 +50,7 @@ interface YearProps {
   tallest: string;       // tallest of those `n`, "Name (484 m, 2010)"; "" when none stands
 }
 
-const fetchJson = (url: string) => fetch(url).then(r => (r.ok ? r.json() : null)).catch(() => null) as Promise<FeatureCollection | null>;
-let dataPromise: Promise<FeatureCollection | null> | null = null;
-function load(): Promise<FeatureCollection | null> {
-  dataPromise ??= fetchJson(DATA_URL);
-  return dataPromise;
-}
+const load = fetchJsonOnce<FeatureCollection>(DATA_URL), loadYears = fetchJsonOnce<FeatureCollection>(YEARS_URL);
 let yearsPromise: Promise<FeatureCollection | null> | null = null;
 let cores: FeatureCollection | null = null;
 let years: FeatureCollection | null = null;
@@ -78,7 +76,7 @@ function sync(map: MLMap) {
   if (map.getSource(SRC) && !needYears) { apply(map); return; }
   if (!want.on) return;
   // a city's last keyframe has no geometry of its own: it is the drawn core, taken from the cores file
-  if (needYears) yearsPromise ??= Promise.all([fetchJson(YEARS_URL), load()]).then(([fc, base]) => {
+  if (needYears) yearsPromise ??= Promise.all([loadYears(), load()]).then(([fc, base]) => {
     if (!fc || !base) return null;
     const core = new Map(base.features.map(f => [f.properties?.city, f.geometry]));
     fc.features = fc.features.filter(f => (f.geometry ??= core.get(f.properties?.city)!));
@@ -115,18 +113,7 @@ function apply(map: MLMap) {
 }
 
 function addLayers(map: MLMap, fc: FeatureCollection) {
-  const layers = map.getStyle().layers;
-  // Basemap layers are the ones below the site's own (the first of which is the boundary outline).
-  const firstOwn = layers.findIndex(l => l.id === "boundary-line");
-  const base = (firstOwn < 0 ? layers : layers.slice(0, firstOwn)).filter(l => l.id !== "esri-imagery");
-  const ownAnchor = firstOwn < 0 ? undefined : "boundary-line";
-  // fill: under the first label, building, road or rail layer
-  const fillBefore = base.find(l => l.type === "symbol" || l.type === "fill-extrusion"
-    || (l.type === "line" && !/water/.test(l.id)) || /building/.test(l.id))?.id ?? ownAnchor;
-  // outline: under the run of label layers at the top of the basemap
-  let lastShape = -1;
-  base.forEach((l, i) => { if (l.type !== "symbol") lastShape = i; });
-  const lineBefore = base[lastShape + 1]?.id ?? ownAnchor;
+  const { base, fill: fillBefore, line: lineBefore } = basemapSlots(map);
 
   // measured from the full outline here, since a clicked feature's geometry is clipped to its map tile
   const areas = new Map(fc.features.map(f => [String(f.properties?.city), areaKm2(f.geometry)]));
@@ -138,15 +125,7 @@ function addLayers(map: MLMap, fc: FeatureCollection) {
   }, fillBefore);
   registerOwnLayer(FILL);
 
-  waterIds = [];
-  for (const l of base) {
-    if (l.type !== "fill" || !/water/.test(l.id)) continue;
-    const id = `skyline-mask-${l.id}`;
-    const { visibility: _v, ...layout } = (l.layout ?? {}) as Record<string, unknown>;
-    map.addLayer({ ...l, id, layout: { ...layout, visibility: "none" } } as LayerSpecification, fillBefore);
-    registerOwnLayer(id);
-    waterIds.push(id);
-  }
+  waterIds = addWaterMasks(map, base, fillBefore, l => `skyline-mask-${l.id}`);
 
   map.addLayer({
     id: LINE, type: "line", source: SRC,
@@ -160,7 +139,7 @@ function addLayers(map: MLMap, fc: FeatureCollection) {
   registerOwnLayer(LINE);
 
   map.on("click", FILL, (e: MapLayerMouseEvent) => {
-    const towerLayers = ["clusters", "pins", "tower-icons", "capsule-lost"].filter(id => map.getLayer(id));
+    const towerLayers = TOWER_CLICK_LAYERS.filter(id => map.getLayer(id));
     if (map.queryRenderedFeatures(e.point, { layers: towerLayers }).length) return;   // the pin's own click wins
     const props = e.features?.[0]?.properties;
     if (!props) return;
@@ -179,16 +158,15 @@ function addLayers(map: MLMap, fc: FeatureCollection) {
   });
 }
 
-const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 function popupHtml(p: SkylineProps, km2: number): string {
-  const n = (x: number) => Number(x).toLocaleString("en-US");
+  const n = fmtCount;
   return `<h3><span class="place">${esc(p.city)}</span> skyline extent</h3>`
     + `<p class="sky-n">${n(p.towers_in_core)} of the city's ${n(p.towers_in_city)} towers of 150 m+ (${n(p.completed_in_core)} completed) · ${km2.toFixed(2)} km²</p>`
     + `<p>${esc(p.rationale)}</p>`;
 }
 
 function yearPopupHtml(p: YearProps, year: number, km2: number | null, coreKm2: number | null): string {
-  const n = (x: number) => Number(x).toLocaleString("en-US");
+  const n = fmtCount;
   const today = p.to === 9999;
   const size = km2 === null ? "" : today || coreKm2 === null ? ` · ${km2.toFixed(2)} km²`
     : ` · ${km2.toFixed(2)} of today's ${coreKm2.toFixed(2)} km²`;

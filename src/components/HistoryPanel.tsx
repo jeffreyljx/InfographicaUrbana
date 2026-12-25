@@ -1,33 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { fmtArea, fmtYear, yearsSpan, capitalIn, TYPE_LABEL, labelInk, undated, type HistStates } from "@/lib/history";
-
-export interface StateFile {
-  slug: string; name: string; native: string[]; alt: string[]; type: string; family: string;
-  start: { year: number; month?: number } | null; end: { year: number; month?: number } | null;
-  wikipedia: string | null; wikidata: string | null; colour: string; fb: number;
-  first: number | null; last: number | null; peak: number; peakYear: number | null;
-  predecessors: { slug: string; name: string; year: number | null; text: string }[];
-  successors: { slug: string; name: string; year: number | null; text: string }[];
-  capitals: { name: string; lon: number; lat: number; from: number; to: number }[];
-  rulers: { name: string; from: number; to: number; title?: string }[];
-  area: [number, number][];
-  ledger: { y: number; m?: number; t: string; x: string; cp?: string; cpn?: string; u?: string; c?: number }[];
-  wars: { name: string; from: number; to: number; outcome: string; u?: string }[];
-  certainty: { from: number; to: number; level: string; note: string }[];
-  sources: { url: string; title: string }[];
-}
-
-const files = new Map<string, Promise<StateFile>>();
-export function loadStateFile(slug: string): Promise<StateFile> {
-  let p = files.get(slug);
-  if (!p) {
-    p = fetch(`/history/state/${slug}.json`).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
-    p.catch(() => files.delete(slug));
-    files.set(slug, p);
-  }
-  return p;
-}
+import { fmtArea, fmtYear, yearsSpan, capitalIn, typeLabel, labelInk, undated, wikiHref, sourceTitle, loadStateFile, type HistStates, type StateFile } from "@/lib/history";
 
 export interface PanelNow { cells: number; status: string; party: number }
 
@@ -41,8 +14,8 @@ interface Props {
   onClose: () => void;
 }
 
-const host = (u: string) => { try { return new URL(u).hostname.replace(/^www\.|^en\./, ""); } catch { return u; } };
-const pageTitle = (u: string) => { try { const m = /\/wiki\/([^#?]+)/.exec(u); return m ? decodeURIComponent(m[1]).replace(/_/g, " ") : host(u); } catch { return u; } };
+/** how the panel words a state's tie to another in the year, by its status */
+const STATUS_LEAD: Record<string, string> = { vassal: "a vassal of", constituent: "a member of", occupied: "partly occupied by", contested: "contested with" };
 
 /** The panel for a state, opened from the map, a caption or search: its years, type, capital, size in the year, and the
  *  ledger events nearest the year with their sources; the full record is on its page. */
@@ -60,15 +33,11 @@ export default function HistoryPanel({ st, owner, year, now, onYear, onPick, onC
 
   const colour = st.colour[k];
   const cap = capitalIn(st.capitals[k], year);
-  const type = TYPE_LABEL[st.type[k]] ?? "State";
+  const type = typeLabel(st.type[k]);
   const alive = now.cells > 0;
   const party = now.party ? st.name[now.party - 1] : null;
-  const statusLine = !alive ? null
-    : now.status === "vassal" ? <>a vassal of <button className="link" onClick={() => onPick(now.party)}>{party}</button></>
-    : now.status === "constituent" ? <>a member of <button className="link" onClick={() => onPick(now.party)}>{party}</button></>
-    : now.status === "occupied" ? <>partly occupied by <button className="link" onClick={() => onPick(now.party)}>{party}</button></>
-    : now.status === "contested" ? <>contested with <button className="link" onClick={() => onPick(now.party)}>{party}</button></>
-    : null;
+  const lead = alive ? STATUS_LEAD[now.status] : undefined;
+  const statusLine = lead ? <>{lead + " "}<button className="link" onClick={() => onPick(now.party)}>{party}</button></> : null;
 
   // the ledger events nearest the year: up to two before it (or in it) and two after
   let events: StateFile["ledger"] = [];
@@ -77,7 +46,7 @@ export default function HistoryPanel({ st, owner, year, now, onYear, onPick, onC
     const cut = i < 0 ? f.ledger.length : i;
     events = [...f.ledger.slice(Math.max(0, cut - 3), cut), ...f.ledger.slice(cut, cut + 2)];
   }
-  const span = st.first[k] !== null ? yearsSpan(st.first[k], st.last[k]) : "";
+  const span = yearsSpan(st.first[k], st.last[k]);
   const dossierSpan = yearsSpan(st.start[k], st.end[k]);
 
   return (
@@ -89,7 +58,7 @@ export default function HistoryPanel({ st, owner, year, now, onYear, onPick, onC
       <div className="body">
         <h1 style={{ color: labelInk(colour) }}>{st.name[k]}</h1>
         {f && f.native.length > 0 && <p className="m-local">{f.native.slice(0, 3).join(" · ")}</p>}
-        <p className="where">{dossierSpan || span}{st.capitals[k].length > 0 && cap ? <> · capital <span className="place">{cap[0]}</span></> : null}</p>
+        <p className="where">{dossierSpan || span}{cap ? <> · capital <span className="place">{cap[0]}</span></> : null}</p>
         <p className="m-note">
           {alive ? <>In {fmtYear(year, true)}: {fmtArea(now.cells, st.cellKm2)}{statusLine ? <>, {statusLine}</> : null}.</>
             : st.first[k] === null ? <>Not drawn on the map.</>
@@ -110,19 +79,19 @@ export default function HistoryPanel({ st, owner, year, now, onYear, onPick, onC
             {events.map((e, i) => (
               <li key={i} className={e.y > year ? "later" : undefined}>
                 <button className="link h-ly" onClick={() => onYear(e.y)}>{fmtYear(e.y)}</button>
-                <span>{undated(e.x)}{e.u && <> <a className="h-src" href={e.u} target="_blank" rel="noopener" title={e.u}>{pageTitle(e.u)} ↗</a></>}</span>
+                <span>{undated(e.x)}{e.u && <> <a className="h-src" href={e.u} target="_blank" rel="noopener" title={e.u}>{sourceTitle(e.u)} ↗</a></>}</span>
               </li>
             ))}
           </ol>
         )}
         <div className="actions">
           {slug && <a className="btn primary" href={`/history/${slug}/`}>The state&apos;s page</a>}
-          {f?.wikipedia && <a className="btn" href={`https://en.wikipedia.org/wiki/${encodeURIComponent(f.wikipedia.replace(/ /g, "_"))}`} target="_blank" rel="noopener">Wikipedia ↗</a>}
+          {f?.wikipedia && <a className="btn" href={wikiHref(f.wikipedia)} target="_blank" rel="noopener">Wikipedia ↗</a>}
         </div>
         {f && (f.predecessors.length > 0 || f.successors.length > 0) && (
           <p className="h-links">
-            {f.predecessors.length > 0 && <>After {f.predecessors.slice(0, 3).map((p, i) => <span key={i}>{i ? ", " : ""}{p.slug ? <a href={`/history/${p.slug}/`}>{p.name}</a> : p.name}</span>)}. </>}
-            {f.successors.length > 0 && <>Followed by {f.successors.slice(0, 3).map((p, i) => <span key={i}>{i ? ", " : ""}{p.slug ? <a href={`/history/${p.slug}/`}>{p.name}</a> : p.name}</span>)}.</>}
+            {f.predecessors.length > 0 && <>After {names(f.predecessors)}. </>}
+            {f.successors.length > 0 && <>Followed by {names(f.successors)}.</>}
           </p>
         )}
         {!slug && <p className="muted">Named in the record of another state; it has no record of its own yet.</p>}
@@ -130,6 +99,10 @@ export default function HistoryPanel({ st, owner, year, now, onYear, onPick, onC
     </aside>
   );
 }
+
+/** Up to three predecessors or successors, each linked to its page where it has one. */
+const names = (l: StateFile["predecessors"]) =>
+  l.slice(0, 3).map((p, i) => <span key={i}>{i ? ", " : ""}{p.slug ? <a href={`/history/${p.slug}/`}>{p.name}</a> : p.name}</span>);
 
 /** Area over time, a small step chart; a click moves the map to that year. */
 function AreaSpark({ f, year, colour, onYear }: { f: StateFile; year: number; colour: string; onYear: (y: number) => void }) {

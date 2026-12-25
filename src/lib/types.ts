@@ -28,7 +28,6 @@ export interface Photo {
 export interface TowerDetail {
   slug: string;
   country: string;
-  sub_area: string | null;
   material: string | null;
   address: string | null;
   ctbuh_url: string;
@@ -36,8 +35,6 @@ export interface TowerDetail {
   rank_district: number;
   rank_global: number;
   height_confirmed: boolean;
-  precision: string;
-  coord_source: string | null;
   coord_note: string | null;
   osm_way: number | null;
   photo: Photo | null;
@@ -57,13 +54,24 @@ export function slugify(s: string): string {
 }
 export function towerSlug(name: string, id: number): string { return `${slugify(name)}-${id}`; }
 
+/** Resolve an index row into a Tower (on the client, detail may be absent until details.json loads). */
+export function resolveRow(idx: TowerIndex, row: TowerRow, det?: TowerDetail): Tower {
+  const [id, name, lat, lon, height, city, district, status, year, floors, fn, precision, sharesPoint, hasPhoto] = row;
+  return {
+    id, name, lat, lon, height,
+    city: idx.cities[city], district: idx.districts[district][1], status: idx.statuses[status],
+    year, floors, fn: idx.functions[fn], precision: idx.precisions[precision], sharesPoint, hasPhoto: !!hasPhoto,
+    detail: det ?? ({} as TowerDetail),
+  };
+}
+
 export function decodeDetail(id: number, name: string, r: DetailRow | undefined, ranks: { global: number; city: number; district: number }): TowerDetail | undefined {
   if (!r) return undefined;
   return {
-    slug: towerSlug(name, id), country: r[0], sub_area: r[1], material: r[2], address: r[3],
+    slug: towerSlug(name, id), country: r[0], material: r[2], address: r[3],
     ctbuh_url: `https://www.skyscrapercenter.com/building/${r[4] ?? slugify(name)}/${id}`,
     rank_city: ranks.city, rank_district: ranks.district, rank_global: ranks.global, height_confirmed: r[5] === 1,
-    precision: "", coord_source: null, coord_note: r[6], osm_way: r[7],
+    coord_note: r[6], osm_way: r[7],
     photo: r[8] ? { thumb: r[8][0], page: r[8][1], author: r[8][2], license: r[8][3], license_url: r[8][4], complex: r[8][5] === "complex" } : null,
   };
 }
@@ -121,7 +129,7 @@ export interface CityAgg extends PlaceAgg {
 export type Threshold = 150 | 200 | 300;
 export const THRESHOLDS: Threshold[] = [150, 200, 300];
 /** Completed / all-status counts of a place at a height threshold. */
-export function countsAt(p: PlaceAgg, min: Threshold): { completed: number; count: number } {
+export function countsAt(p: Pick<PlaceAgg, "completed" | "count" | "completed200" | "count200" | "completed300" | "count300">, min: Threshold): { completed: number; count: number } {
   return min === 300 ? { completed: p.completed300, count: p.count300 }
     : min === 200 ? { completed: p.completed200, count: p.count200 }
     : { completed: p.completed, count: p.count };
@@ -131,10 +139,8 @@ export function skylineAt(p: PlaceAgg, min: Threshold): number {
   return min === 300 ? p.skyline300 : min === 200 ? p.skyline200 : p.skyline;
 }
 /** A city's rank and district count at a height threshold. */
-export function cityAt(c: CityAgg, min: Threshold): { rank: number; districts: number } {
-  return min === 300 ? { rank: c.rank300, districts: c.districts300 }
-    : min === 200 ? { rank: c.rank200, districts: c.districts200 }
-    : { rank: c.rank, districts: c.districts };
+export function cityAt(c: CityAgg, min: Threshold): { rank: number } {
+  return { rank: min === 300 ? c.rank300 : min === 200 ? c.rank200 : c.rank };
 }
 export interface DistrictAgg extends PlaceAgg { city: string; city_slug: string }
 export interface Places {

@@ -1,8 +1,7 @@
 """Built-up footprint from ESA WorldCover 10 m (class 50 = built-up, 80 = water), aggregated to 1/2400 deg cells (~46 m)."""
-import os, math, time, json, sys
-import numpy as np, pandas as pd, rasterio
+import os, math, time
+import numpy as np, rasterio
 from rasterio.windows import Window
-from scipy import ndimage as ndi
 os.environ.setdefault('GDAL_HTTP_PROXY', os.environ.get('HTTPS_PROXY',''))
 os.environ.setdefault('GDAL_CURL_CA_BUNDLE','/root/.ccr/ca-bundle.crt')
 os.environ['GDAL_DISABLE_READDIR_ON_OPEN']='EMPTY_DIR'
@@ -46,22 +45,3 @@ def read_cells(c0,c1,r0,r1):
             built[rr0-r0:rr1-r0,cc0-c0:cc1-c0]=b; water[rr0-r0:rr1-r0,cc0-c0:cc1-c0]=w
     return built,water
 def cell_of(lon,lat): return int(math.floor((lon+180)*CPD)), int(math.floor((90-lat)*CPD))
-def disk(ry,rx):
-    y,x=np.ogrid[-ry:ry+1,-rx:rx+1]; return (y/max(ry,.5))**2+(x/max(rx,.5))**2<=1.0
-def footprint(built,water,lat_mid,T=0.2,OPEN=100,CLOSE=350,HOLE_KM2=0.5,PIECE_KM2=0.25):
-    """built/water: counts per cell. Returns mask (bool) after open/close/fill, plus water mask."""
-    cy=110574/CPD; cx=111320*math.cos(math.radians(lat_mid))/CPD   # cell size in metres
-    m=built>=round(T*AGG*AGG)
-    if OPEN:
-        s=disk(max(1,round(OPEN/cy)),max(1,round(OPEN/cx))); m=ndi.binary_opening(m,s)
-    if CLOSE:
-        s=disk(round(CLOSE/cy),round(CLOSE/cx)); m=ndi.binary_closing(m,s)
-    # fill holes smaller than HOLE_KM2
-    holes=~m; lab,n=ndi.label(holes)
-    if n:
-        sizes=ndi.sum(holes,lab,range(1,n+1))*cx*cy/1e6
-        # holes touching the border are outside, not holes
-        border=np.zeros(n+1,bool); border[np.unique(np.r_[lab[0],lab[-1],lab[:,0],lab[:,-1]])]=True
-        small=np.r_[False,sizes<HOLE_KM2]&~border
-        m|=small[lab]
-    return m, cx, cy

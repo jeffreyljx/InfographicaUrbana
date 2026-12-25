@@ -143,10 +143,20 @@ function frame(polys: Position[][][]) {
 
 let cached: CitySkylines[] | null = null;
 
+/** The skyline extents drawn on the map (one MultiPolygon per city). */
+function readExtents(): FeatureCollection<MultiPolygon> {
+  return JSON.parse(readFileSync(join(process.cwd(), "public/skyline-extent.geojson"), "utf8")) as FeatureCollection<MultiPolygon>;
+}
+
+/** Skyline size: the area of each city's skyline extent (the cores drawn on the map), km² by city name. */
+export function skylineSizes(): Record<string, number> {
+  return Object.fromEntries(readExtents().features.map(f => [String(f.properties?.city), areaKm2(f.geometry)]));
+}
+
 /** Every city with skyline extents, largest total area first. */
 export function getCitySkylines(): CitySkylines[] {
   if (cached) return cached;
-  const fc = JSON.parse(readFileSync(join(process.cwd(), "public/skyline-extent.geojson"), "utf8")) as FeatureCollection<MultiPolygon>;
+  const fc = readExtents();
   const idx = getIndex();
   const COMPLETED = idx.statuses.indexOf("Completed");
   const slugs = new Map(getPlaces().cities.map(c => [c.name, c.slug]));

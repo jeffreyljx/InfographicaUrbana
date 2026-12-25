@@ -18,11 +18,12 @@ export function derivePlaces(idx, det) {
     const pool = comp.length ? comp : rows;
     const tallest = pool.reduce((a, b) => (b[4] > a[4] ? b : a));
     const lats = rows.map(r => r[2]), lons = rows.map(r => r[3]);
+    const c300 = rows.filter(r => r[4] >= 300).length;   // supertalls: every tower of 300 m+, in any status
     return {
-      count: rows.length, completed: comp.length, supertall: rows.filter(r => r[4] >= 300).length,
+      count: rows.length, completed: comp.length, supertall: c300,
       // Counts at the two higher thresholds: all statuses (count*) and completed only (completed*).
       count200: rows.filter(r => r[4] >= 200).length, completed200: comp.filter(r => r[4] >= 200).length,
-      count300: rows.filter(r => r[4] >= 300).length, completed300: comp.filter(r => r[4] >= 300).length,
+      count300: c300, completed300: comp.filter(r => r[4] >= 300).length,
       // Aggregate skyline height: the heights of the completed towers added up, at each threshold (metres).
       skyline: r1(sumH(comp)), skyline200: r1(sumH(comp.filter(r => r[4] >= 200))), skyline300: r1(sumH(comp.filter(r => r[4] >= 300))),
       tallest_id: tallest[0], tallest_name: tallest[1], tallest_h: tallest[4],

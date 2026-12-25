@@ -1,7 +1,5 @@
-export function slugify(s: string): string {
-  return s.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/-+/g, "-").replace(/^-|-$/g, "") || "x";
-}
+/** a count with thousands separators, the same in every browser ("8,076") */
+export const fmtCount = (n: number) => Number(n).toLocaleString("en-US");
 
 export function fmtHeight(m: number): string {
   return `${Number.isInteger(m) ? m : m.toFixed(1)}\u00a0m`; // no-break space: keep the unit with its number
