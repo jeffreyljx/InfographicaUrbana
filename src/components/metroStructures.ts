@@ -165,13 +165,16 @@ export function addStructureLayers(map: MLMap, d: MetroData) {
     paint: exitPaint,
   });
 
-  // fetch the structures of the systems in view once zoomed in close enough
+  // fetch the structures of the systems in view once zoomed in close enough, and draw them; a file the station panel
+  // already fetched (a station opened before zooming in) is cached but not yet drawn, so track what the map has drawn
+  const drawn = new Set<number>();
   const refresh = () => {
     if (map.getZoom() < STRUCT_ZOOM - 0.5) return;
     const b = map.getBounds();
     const want = d.systems.filter(s => s.placed && s.bbox[0] - 0.02 <= b.getEast() && s.bbox[2] + 0.02 >= b.getWest() && s.bbox[1] - 0.02 <= b.getNorth() && s.bbox[3] + 0.02 >= b.getSouth());
-    const missing = want.filter(s => !files.has(s.i));
+    const missing = want.filter(s => !drawn.has(s.i));
     if (!missing.length) return;
+    for (const s of missing) drawn.add(s.i);
     Promise.all(missing.map(s => loadStructures(d, s.i))).then(() => {
       (map.getSource("metro-structures") as GeoJSONSource | undefined)?.setData(features(d));
     });
