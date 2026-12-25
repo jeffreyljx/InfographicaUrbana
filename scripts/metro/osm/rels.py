@@ -3,7 +3,7 @@ import sys, json, os, time
 sys.path.insert(0, sys.argv[1]); D=sys.argv[1]+'/data'
 from pbf import *
 import osmium
-FIRST_REL=94485119388
+FIRST_REL=95529750235
 p=D+'/relations.osm.pbf'
 if not os.path.exists(p):
     t=time.time(); H=header(); body=prng(FIRST_REL, SIZE)
