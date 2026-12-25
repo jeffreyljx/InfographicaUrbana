@@ -1,6 +1,7 @@
 "use client";
 import type { Feature, FeatureCollection, MultiPolygon, Polygon } from "geojson";
 import polygonClipping, { type Geom } from "polygon-clipping";
+import { fetchJsonOnce } from "./client";
 
 /**
  * Outlines for the city or district opened on the map.
@@ -13,11 +14,7 @@ import polygonClipping, { type Geom } from "polygon-clipping";
  */
 interface BoundaryIds { c: Record<string, string[]>; d: Record<string, string> }
 
-let idsPromise: Promise<BoundaryIds | null> | null = null;
-function loadIds(): Promise<BoundaryIds | null> {
-  idsPromise ??= fetch("/boundaries.json").then(r => (r.ok ? r.json() : null)).catch(() => null);
-  return idsPromise;
-}
+const loadIds = fetchJsonOnce<BoundaryIds>("/boundaries.json");
 
 const cache = new Map<string, Promise<FeatureCollection | null>>();
 const LOOKUP = "https://nominatim.openstreetmap.org/lookup?format=geojson&polygon_geojson=1";

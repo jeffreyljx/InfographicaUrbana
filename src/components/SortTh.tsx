@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { setUrlParams } from "@/lib/url";
 
 /** Sortable table headers shared by the Countries, Cities and Districts tables.
  *  Each sortable column carries a small downward triangle: first click sorts that column most-first (▼),
@@ -25,10 +26,7 @@ export function useSort<K extends string>(keys: readonly K[], initial: K): SortS
     const d: SortDir = k === (shown ?? key) && dir === "desc" ? "asc" : "desc";
     setKey(k);
     setDir(d);
-    const u = new URL(location.href);
-    if (k === initial && d === "desc") { u.searchParams.delete("sort"); u.searchParams.delete("order"); }
-    else { u.searchParams.set("sort", k); u.searchParams.set("order", d); }
-    history.replaceState(null, "", u.toString());
+    setUrlParams(k === initial && d === "desc" ? { sort: null, order: null } : { sort: k, order: d });
   }, [key, dir, initial]);
 
   return { key, dir, toggle };

@@ -1,24 +1,14 @@
 "use client";
 import type { FeatureCollection, Point } from "geojson";
-import { Map as MLMap, AttributionControl, NavigationControl, ScaleControl, Popup, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from "maplibre-gl";
-import { STYLE_URL, warmBasemap, registerOwnLayer } from "./towerMap";
+import { Popup, type Map as MLMap, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from "maplibre-gl";
+import { createBaseMap, registerOwnLayer, INK, HALO } from "./basemap";
 
 /* The IndustryMap map (/industry/): one circle per place or country on the tower map's warm basemap, its area to scale
  * with the figure shown (goods trade or manufacturing value added, US$). The circles keep one scale at any zoom and
  * grow a little as you zoom in, so the legend redraws its reference circles for the zoom (radiusAt). */
 
-const LAND = "#E6D6CF";
-const BLANK_STYLE = {
-  version: 8 as const,
-  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: {},
-  layers: [{ id: "bg", type: "background" as const, paint: { "background-color": LAND } }],
-};
-const INK = "#2B1D17";
-const HALO = "#FAF4F1";
-
 /** A circle on the map: `s` its radius in pixels at zoom 2, `v` the figure it is drawn for. */
-export interface IndPoint { key: string; lonlat: [number, number]; v: number; s: number; c: string; hollow: boolean; pale: boolean; name: string; value: string; tag: string }
+export interface IndPoint { key: string; lonlat: [number, number]; v: number; s: number; c: string; hollow: boolean; pale: boolean; name: string; value: string }
 
 /** How much the circles grow with zoom, relative to zoom 2: slower than the map, so a region's circles still fit when
  *  zoomed in. Pairs of [zoom, factor], read by both the map and the legend. */
@@ -36,32 +26,17 @@ const radius: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], ..
 const LAYERS = ["ind-fill", "ind-sel", "ind-labels"];
 for (const id of LAYERS) registerOwnLayer(id);
 
-let workerSet = false;
 export function createIndustryMap(container: HTMLDivElement, center: [number, number], zoom: number): MLMap {
-  if (!workerSet) { setWorkerUrl("/maplibre/maplibre-gl-worker.mjs"); workerSet = true; }
-  const map = new MLMap({ container, style: STYLE_URL, center, zoom, minZoom: 0, maxZoom: 12, attributionControl: false, hash: false, renderWorldCopies: false });
-  let styleFailed = false;
-  map.on("style.load", () => warmBasemap(map));
-  map.on("error", (e) => {
-    if (styleFailed || map.isStyleLoaded()) return;
-    const err = (e as unknown as { error?: Error & { url?: string } }).error;
-    if (!err?.url || !err.url.startsWith(STYLE_URL)) return;
-    styleFailed = true;
-    map.setStyle(BLANK_STYLE as unknown as string);
+  const map = createBaseMap(container, center, zoom, {
+    options: { minZoom: 0, maxZoom: 12, renderWorldCopies: false },
+    attribution: 'Figures from national statistics offices, customs agencies and port authorities: sources on the <a href="/industry/trade/">Exports and imports</a> and <a href="/industry/output/">Industrial output</a> pages',
   });
-  map.addControl(new AttributionControl({
-    compact: true,
-    customAttribution: 'Figures from national statistics offices, customs agencies and port authorities: sources on the <a href="/industry/trade/">Exports and imports</a> and <a href="/industry/output/">Industrial output</a> pages',
-  }), "bottom-right");
-  map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
-  map.addControl(new NavigationControl({ showCompass: false }), "bottom-left");
   // a phone has no room for the sources line open over the legend: start it folded to its ⓘ button
   if (window.innerWidth <= 720) map.once("load", () => {
     const a = container.querySelector(".maplibregl-ctrl-attrib");
     a?.classList.remove("maplibregl-compact-show");
     a?.removeAttribute("open");
   });
-  (window as unknown as { __map?: MLMap }).__map = map;
   return map;
 }
 
@@ -116,11 +91,15 @@ export function addIndustryLayers(map: MLMap, points: IndPoint[], onPick: (key: 
       return { f, r, d: Math.hypot(c.x - e.point.x, c.y - e.point.y) / r };
     }).sort((a, b) => a.d - b.d || a.r - b.r)[0]?.f;
   };
+  let tipFor = "";   // the label the open tip shows: moving over the same circle only moves the tip
   map.on("mousemove", (e) => {
     const f = under(e);
     map.getCanvas().style.cursor = f ? "pointer" : "";
     if (!f) { tip.remove(); return; }
-    const [name, value] = String(f.properties!.lab).split("\n");
+    const lab = String(f.properties!.lab);
+    if (lab === tipFor && tip.isOpen()) { tip.setLngLat(e.lngLat); return; }
+    tipFor = lab;
+    const [name, value] = lab.split("\n");
     const el = document.createElement("div");
     const b = document.createElement("b"); b.textContent = name;
     el.append(b, document.createElement("br"), value);

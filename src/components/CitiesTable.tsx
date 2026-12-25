@@ -1,10 +1,11 @@
 "use client";
 import { useMemo } from "react";
 import { cityAt, countsAt, skylineAt, type CityAgg } from "@/lib/types";
-import { SortTh, sortBy, useSort } from "@/components/SortTh";
+import { SortTh, sortBy } from "@/components/SortTh";
 import Rank from "@/components/Rank";
 import GdpCell, { type GdpLite } from "@/components/GdpCell";
-import { ThresholdSwitch, useThreshold } from "@/components/Threshold";
+import { ThresholdSwitch, useThreshold, useThresholdSort, leagueOrder } from "@/components/Threshold";
+import { fmtHeight } from "@/lib/format";
 
 const KEYS = ["completed", "all", "c200", "c300", "skyline", "core", "gdp", "ppp", "tallest"] as const;
 type Key = typeof KEYS[number];
@@ -23,22 +24,17 @@ function SkylineCell({ m }: { m: number }) {
 export default function CitiesTable({ cities, gdp, core }: { cities: CityAgg[]; gdp: Record<string, GdpLite | null>; core: Record<string, number> }) {
   const [min, pick] = useThreshold();
 
-  const sort = useSort<Key>(KEYS, "completed");
-  // A 200 m+ / 300 m+ sort falls back to Completed when the threshold hides that column (it is the same count then).
-  const key: Key = (sort.key === "c200" && min >= 200) || (sort.key === "c300" && min >= 300) ? "completed" : sort.key;
-  const view = { ...sort, key, toggle: (k: Key) => sort.toggle(k, key) };
+  const view = useThresholdSort(KEYS, min), key = view.key;
 
   const rows = useMemo(() => {
     const base = cities.map(c => ({ c, ...countsAt(c, min), ...cityAt(c, min) })).filter(r => r.count > 0);
     type Row = typeof base[number];
-    // Default order = the precomputed rank (completed desc, then name) so it matches the # column;
-    // the unranked pipeline-only cities at the end are ordered by how much they have coming. Also the tie-break for every other sort.
-    const rank = (a: Row, b: Row) => b.completed - a.completed || (a.completed === 0 ? b.count - a.count : 0) || a.c.name.localeCompare(b.c.name);
+    // Default order = the league order, which is how the precomputed rank was made, so it matches the # column.
     const value: Record<Key, (r: Row) => number | null> = {
       completed: r => r.completed, all: r => r.count, c200: r => r.c.completed200, c300: r => r.c.completed300, skyline: r => skylineAt(r.c, min), core: r => core[r.c.slug] ?? null,
       gdp: r => gdp[r.c.slug]?.usd ?? null, ppp: r => gdp[r.c.slug]?.ppp ?? null, tallest: r => r.c.tallest_h,
     };
-    return sortBy(base, value[key], view.dir, rank);
+    return sortBy(base, value[key], view.dir, leagueOrder);
   }, [cities, gdp, core, min, key, view.dir]);
   const ranked = rows.filter(r => r.completed > 0).length;
   const totalCompleted = rows.reduce((s, r) => s + r.completed, 0);
@@ -78,7 +74,7 @@ export default function CitiesTable({ cities, gdp, core }: { cities: CityAgg[]; 
             {c.slug in core ? <td className="num">{core[c.slug].toFixed(2)}{"\u00a0"}km²</td> : <td className="num muted">—</td>}
             <GdpCell g={gdp[c.slug]} kind="usd" />
             <GdpCell g={gdp[c.slug]} kind="ppp" />
-            <td>{c.tallest_name} <span className="muted">{c.tallest_h}{"\u00a0"}m</span></td>
+            <td>{c.tallest_name} <span className="muted">{fmtHeight(c.tallest_h)}</span></td>
           </tr>))}
         </tbody></table></div>
       <p className="muted" style={{ marginTop: 18 }}>Completed, 200 m+ and 300 m+ count finished buildings; All adds those under construction or topped out. GDP is the economic output within the city's own limits (not its metro area) for 2025 or the latest year published — hover a figure for its year and source. Where nothing is published for the city itself, the figure is for the smallest official area that contains it — a county, a district or the metro area, never anything larger — and is marked †; hovering names the area and the city&apos;s share of its population, so these figures overstate the city itself. A dash means no figure exists at that scale. Nominal GDP is converted to US$ at that year's average exchange rate, GDP (PPP) at the IMF's purchasing-power-parity conversion rate. Aggregate skyline height adds up the heights of the city&apos;s completed buildings at the selected height, as if every tower were stacked end to end; hover a figure for it in kilometres. Skyline size is the area of the city&apos;s skyline extent, drawn on the map wherever 5 or more towers stand close together, measured from that outline on the WGS84 ellipsoid; it is given for the {Object.keys(core).length} cities that have one, and the others show a dash. Tallest is the tallest completed building in the city. Click a column&apos;s ▼ to sort by it, most first; click again for least first. The # column always shows the city&apos;s rank by completed towers.</p>

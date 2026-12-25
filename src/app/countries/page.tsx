@@ -27,7 +27,6 @@ function countries(cities: CityAgg[]): CountryRow[] {
       completed200: sum(cs, c => c.completed200), count200: sum(cs, c => c.count200),
       completed300: sum(cs, c => c.completed300), count300: sum(cs, c => c.count300),
       cities: cs.length, cities200: cs.filter(c => c.count200 > 0).length, cities300: cs.filter(c => c.count300 > 0).length,
-      districts: sum(cs, c => c.districts), districts200: sum(cs, c => c.districts200), districts300: sum(cs, c => c.districts300),
       top: { 150: top(cs, 150), 200: top(cs, 200), 300: top(cs, 300) },
       tallest_name: t.tallest_name, tallest_h: t.tallest_h, tallest_city: t.name, tallest_slug: t.slug,
       gdp: gdpOfCountry(name),

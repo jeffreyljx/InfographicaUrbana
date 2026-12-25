@@ -5,8 +5,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import "./industry.css";
 import Nav from "./Nav";
 import GuideHint from "./GuideHint";
-import { setBasemap, type Basemap } from "./towerMap";
+import { setBasemap } from "./towerMap";
 import { createIndustryMap, addIndustryLayers, setIndustryPoints, setIndustrySelected, radiusAt, type IndPoint } from "./industryMap";
+import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import { money, moneyK, site } from "@/lib/industryFormat";
 import type { IndustryMapData, MapTrade, MapMfg, MapCountryTrade, MapCountryMfg } from "@/lib/industry";
 
@@ -31,24 +32,24 @@ const OLD_HASH: Record<string, string> = {
 };
 
 const short = (name: string) => name.replace(/\s*\(.*\)$/, "").replace(" International Airport", " Airport");
-const tradeValue = (r: { ex: number | null; im: number | null; total: number | null }, flow: Flow) =>
-  flow === "ex" ? r.ex : flow === "im" ? r.im : r.total;
+/** The figure a place or country is drawn and listed at: with exports plus imports shown, its exports where only those are published. */
+const flowValue = (r: { ex: number | null; im: number | null; total: number | null }, flow: Flow) =>
+  flow === "ex" ? r.ex : flow === "im" ? r.im : r.total ?? r.ex;
 const yearSpan = (ys: string[]) => ys.length > 1 ? `${ys[0]} to ${ys[ys.length - 1]}` : ys[0];
 
 function points(d: IndustryMapData, show: Show, by: By, flow: Flow): IndPoint[] {
   const out: IndPoint[] = [];
-  const add = (key: string, lonlat: [number, number], name: string, v: number | null, c: string, hollow = false, pale = false, tag = "") => {
+  const add = (key: string, lonlat: [number, number], name: string, v: number | null, c: string, hollow = false, pale = false) => {
     if (v == null || v <= 0) return;
-    out.push({ key, lonlat, v, s: K[show] * Math.sqrt(v), c, hollow, pale, name: short(name), value: money(v), tag });
+    out.push({ key, lonlat, v, s: K[show] * Math.sqrt(v), c, hollow, pale, name: short(name), value: money(v) });
   };
   if (show === "trade" && by === "city") {
     // with exports plus imports shown, a place that publishes only exports is drawn hollow at its exports
     for (const r of d.trade) {
-      const v = tradeValue(r, flow) ?? (flow === "total" ? r.ex : null);
-      add(r.key, r.lonlat, r.name, v, COLOR[flow], flow === "total" && r.total == null, r.kind === "gateway");
+      add(r.key, r.lonlat, r.name, flowValue(r, flow), COLOR[flow], flow === "total" && r.total == null, r.kind === "gateway");
     }
   } else if (show === "trade") {
-    for (const c of d.tradeCountries) add(c.key, c.lonlat, c.country, flow === "total" ? c.total ?? c.ex : flow === "ex" ? c.ex : c.im, COLOR[flow], flow === "total" && c.total == null);
+    for (const c of d.tradeCountries) add(c.key, c.lonlat, c.country, flowValue(c, flow), COLOR[flow], flow === "total" && c.total == null);
   } else if (by === "city") {
     for (const r of d.output) add(r.key, r.lonlat, r.name, r.va, COLOR.output, r.upper);
   } else {
@@ -73,7 +74,7 @@ export default function IndustryApp({ data }: { data: IndustryMapData }) {
   const [flow, setFlow] = useState<Flow>("total");
   const [pick, setPick] = useState<string | null>(null);
   const [zoom, setZoom] = useState(WORLD.zoom);
-  const [basemap, setBasemapState] = useState<Basemap>("map");
+  const [basemap, toggleBasemap] = useBasemap();
   /** move the map to the pick: "zoom" in to it (from a list or the URL), or just "pan" it clear of a phone's panel */
   const [fly, setFly] = useState<"zoom" | "pan" | null>(null);
   const layersAdded = useRef(false);
@@ -105,13 +106,10 @@ export default function IndustryApp({ data }: { data: IndustryMapData }) {
     return () => { map.remove(); mapRef.current = null; };
   }, [data]);
   useEffect(() => {
-    try { if (localStorage.getItem("scrapermap.basemap") === "satellite") setBasemapState("satellite"); } catch { /* storage unavailable */ }
-  }, []);
-  useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     setBasemap(map, basemap);
-    try { localStorage.setItem("scrapermap.basemap", basemap); } catch { /* storage unavailable */ }
+    saveBasemap(basemap);
   }, [mapReady, basemap]);
 
   // ---- circles for the view ----
@@ -182,15 +180,7 @@ export default function IndustryApp({ data }: { data: IndustryMapData }) {
           <Seg label="Figure" value={show} onChange={setShow} options={[["trade", "Trade"], ["output", "Industrial output"]]} />
           <Seg label="Places" value={by} onChange={setBy} options={[["city", "Cities"], ["country", "Countries"]]} />
           {show === "trade" && <Seg label="Trade flow" value={flow} onChange={setFlow} options={[["total", "Exports + imports"], ["ex", "Exports"], ["im", "Imports"]]} />}
-          <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
-            aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              {basemap === "satellite"
-                ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" strokeLinejoin="round" />
-                : <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z" /></>}
-            </svg>
-            <span className="bm-label">{basemap === "satellite" ? "Map" : "Satellite"}</span>
-          </button>
+          <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
         </div>
         {!picked && (
           <div className="map-hint ind-hint">
@@ -310,7 +300,7 @@ function TradePanel({ r, flow, rank, of, also, onShow }: { r: MapTrade; flow: Fl
 }
 
 function MfgPanel({ r, rank, of, also, onShow }: { r: MapMfg; rank: number; of: number; also?: MapTrade; onShow: () => void }) {
-  const t = also ? also.total ?? also.ex : null;
+  const t = also ? flowValue(also, "total") : null;
   return (
     <>
       <Head kicker="Industrial output" color={COLOR.output} />
@@ -377,7 +367,7 @@ function CountryTradePanel({ c, flow, rank, of, data, onPlace, also, onShow }: {
         {c.parts.some(p => p.kind === "gateway") && <p className="ind-pnote">Japan publishes trade only by the port or airport where goods clear customs, so its places are its {n} busiest customs gateways.</p>}
         <h2 className="ind-h">Places added up</h2>
         <PartList onPlace={onPlace} items={c.parts.map(p => {
-          const v = tradeValue(p, flow) ?? (flow === "total" ? p.ex : null);
+          const v = flowValue(p, flow);
           return { key: keyOf(p.place), name: p.place, year: p.year, value: v == null ? "–" : money(v), note: flow === "total" && p.total == null && p.ex != null ? "exports" : "" };
         })} />
         {also && <Also label="Industrial output" value={money(also.va)} onShow={onShow} />}
@@ -392,7 +382,7 @@ function CountryMfgPanel({ c, rank, of, data, onPlace, also, onShow }: {
 }) {
   const keyOf = (name: string) => data.output.find(r => r.name === name)?.key ?? null;
   const counted = c.parts.filter(p => !p.inside), n = counted.length;
-  const t = also ? also.total ?? also.ex : null;
+  const t = also ? flowValue(also, "total") : null;
   return (
     <>
       <Head kicker="Industrial output by country" color={COLOR.output} />

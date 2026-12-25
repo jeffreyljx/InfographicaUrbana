@@ -1,7 +1,7 @@
 "use client";
 import type { Map as MLMap } from "maplibre-gl";
-import { labelInk, ST_CONSTITUENT, ST_VASSAL, type HistStates, type Timeline } from "@/lib/history";
-import type { CellGrid } from "@/lib/historyGrid";
+import { labelInk, ST_CONSTITUENT, ST_VASSAL, CELL_KM2, EQUATOR_KM, type HistStates, type Timeline } from "@/lib/history";
+import { lngToX, latToY, type CellGrid } from "@/lib/historyGrid";
 
 /*
  * State names on the map, as HTML over the canvas (in the site's serif, with no glyph server needed): each state's
@@ -13,21 +13,25 @@ import type { CellGrid } from "@/lib/historyGrid";
 interface Cand {
   id: number; x: number; y: number; r: number; cells: number;
   text: string; ink: string; kind: "state" | "culture" | "realm";
+  /** the name on two lines, worked out the first time layout needs it */
+  wrapped?: string[];
 }
-interface Placed { el: HTMLDivElement; key: string }
 
 const OBSTACLES = [".h-dock", ".topbar", ".h-legend", ".panel", ".h-about", ".maplibregl-ctrl-scale", ".maplibregl-ctrl-attrib", ".maplibregl-ctrl-bottom-left .maplibregl-ctrl-group"];
 /** a cell's share of the Web Mercator square at the equator (252.9 km² over the equator's length squared) */
-const CELL_M2 = 252.9 / (40075.017 * 40075.017);
+const CELL_M2 = CELL_KM2 / (EQUATOR_KM * EQUATOR_KM);
 
 export class HistoryLabels {
   private root: HTMLDivElement;
   private pool: HTMLDivElement[] = [];
   private cands: Cand[] = [];
   private raf = 0;
+  /** each state's label ink, by state index (labelInk is pure, so it is worked out once) */
+  private ink: string[];
   sel = 0;
 
   constructor(private map: MLMap, private grid: CellGrid, private st: HistStates) {
+    this.ink = st.colour.map(c => labelInk(c));
     this.root = document.createElement("div");
     this.root.className = "h-labels";
     this.root.setAttribute("aria-hidden", "true");
@@ -53,17 +57,15 @@ export class HistoryLabels {
     const inter = this.grid.interiors(c => owner[c]);
     const cands: Cand[] = [];
     // realms with member states: their union, labelled faintly
-    let members = false;
-    for (let i = 0; i < status.length; i++) if (status[i] === ST_CONSTITUENT) { members = true; break; }
     const realmed = new Set<number>();
-    if (members) {
-      const realmArea = new Map<number, number>();
-      for (let i = 0; i < status.length; i++) if (status[i] === ST_CONSTITUENT) realmArea.set(other[i], (realmArea.get(other[i]) ?? 0) + 1);
+    const realmArea = new Map<number, number>();
+    for (let i = 0; i < status.length; i++) if (status[i] === ST_CONSTITUENT) realmArea.set(other[i], (realmArea.get(other[i]) ?? 0) + 1);
+    if (realmArea.size) {
       const ri = this.grid.interiors(c => status[c] === ST_CONSTITUENT ? other[c] : realmArea.has(owner[c]) ? owner[c] : 0);
       for (const [id, [x, y, r]] of ri) {
         if (!realmArea.has(id)) continue;
         realmed.add(id);
-        cands.push({ id, x, y, r, cells: (realmArea.get(id) ?? 0) + area[id], text: short(this.st.name[id - 1]), ink: labelInk(this.st.colour[id - 1]), kind: "realm" });
+        cands.push({ id, x, y, r, cells: (realmArea.get(id) ?? 0) + area[id], text: short(this.st.name[id - 1]), ink: this.ink[id - 1], kind: "realm" });
       }
     }
     for (const [id, [x, y, r]] of inter) {
@@ -72,7 +74,7 @@ export class HistoryLabels {
       // a vassal is drawn in its suzerain's tint, so its name takes the suzerain's ink
       const c = this.grid.find(x, y);
       const sz = c >= 0 && status[c] === ST_VASSAL && other[c] ? other[c] : id;
-      cands.push({ id, x, y, r, cells: area[id], text: short(this.st.name[k]), ink: labelInk(this.st.colour[sz - 1]), kind: this.st.type[k] === "c" ? "culture" : "state" });
+      cands.push({ id, x, y, r, cells: area[id], text: short(this.st.name[k]), ink: this.ink[sz - 1], kind: this.st.type[k] === "c" ? "culture" : "state" });
     }
     cands.sort((a, b) => b.cells - a.cells);
     this.cands = cands;
@@ -85,8 +87,7 @@ export class HistoryLabels {
     const w = cv.clientWidth, h = cv.clientHeight;
     const W = 512 * 2 ** map.getZoom();
     const c = map.getCenter();
-    const cx = (c.lng + 180) / 360;
-    const cy = (1 - Math.log(Math.tan(Math.PI / 4 + (c.lat * Math.PI) / 360)) / Math.PI) / 2;
+    const cx = lngToX(c.lng), cy = latToY(c.lat);
     const boxes: [number, number, number, number][] = [];
     // the controls floating over the map are obstacles too
     const at = map.getContainer().getBoundingClientRect();
@@ -119,14 +120,14 @@ export class HistoryLabels {
         fs = Math.min(26, span / (0.56 * n), 1.5 * rPx + 4);
         if (fs >= 14) { caps = true; fs = Math.min(fs, span / (0.84 * n)); fs = Math.max(fs, 13.5); }
         if (fs < 9.5 && k.text.includes(" ")) {
-          const longest = Math.max(...wrap(k.text).map(s => s.length));
+          const longest = Math.max(...(k.wrapped ??= wrap(k.text)).map(s => s.length));
           const f2 = Math.min(13, span / (0.56 * longest), rPx * 0.9 + 3);
           if (f2 > fs) { fs = f2; lines = 2; }
         }
         if (fs < 9.5) { if (k.id !== this.sel) continue; fs = 11; }
       }
       const cw = caps ? (k.kind === "realm" ? 0.95 : 0.84) : 0.56;
-      const longest = lines === 2 ? Math.max(...wrap(k.text).map(s => s.length)) : n;
+      const longest = lines === 2 ? Math.max(...(k.wrapped ??= wrap(k.text)).map(s => s.length)) : n;
       const boxAt = (f: number): [number, number, number, number] => {
         const bw = f * cw * longest + 10, bh = f * 1.25 * lines + 2;
         return [sx - bw / 2, sy - bh / 2, sx + bw / 2, sy + bh / 2];
@@ -145,7 +146,7 @@ export class HistoryLabels {
       const el = this.pool[used] ?? this.make();
       used++;
       const cls = "h-label" + (k.kind === "realm" ? " realm" : k.kind === "culture" ? " culture" : "") + (caps ? " caps" : "") + (k.id === this.sel ? " sel" : "");
-      const text = lines === 2 ? wrap(k.text).join("\n") : k.text;
+      const text = lines === 2 ? (k.wrapped ??= wrap(k.text)).join("\n") : k.text;
       if (el.className !== cls) el.className = cls;
       if (el.textContent !== text) el.textContent = text;
       el.style.transform = `translate(${sx.toFixed(1)}px, ${sy.toFixed(1)}px) translate(-50%, -50%)`;
@@ -175,5 +176,3 @@ function wrap(s: string): string[] {
   for (let i = 0; i < s.length; i++) if (s[i] === " " && (best < 0 || Math.abs(i - mid) < Math.abs(best - mid))) best = i;
   return best < 0 ? [s] : [s.slice(0, best), s.slice(best + 1)];
 }
-
-export type { Placed };

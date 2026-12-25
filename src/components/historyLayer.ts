@@ -1,6 +1,6 @@
 "use client";
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MLMap } from "maplibre-gl";
-import { hexToRgb, vassalTint, cultureTint, labelInk, type HistStates, type Geo, type Timeline } from "@/lib/history";
+import { hexToRgb, vassalTint, cultureTint, DISC_R, type HistStates, type Geo, type Timeline } from "@/lib/history";
 
 /*
  * CartaHistoria's cell layer: a MapLibre custom layer in WebGL2 that draws the 524,441 land cells in a year's colours.
@@ -19,8 +19,6 @@ import { hexToRgb, vassalTint, cultureTint, labelInk, type HistStates, type Geo,
 
 const NONE = 0xffffffff;
 const TEX_W = 1024;
-/** disc radius at the equator, in Mercator units: 1.45 × the mean edge (= circumradius) of an H3 res-5 hexagon */
-const DISC_R = 1.45 * 9.85 / 40075.017;
 
 const ID_VS = `#version 300 es
 precision highp float;
@@ -209,16 +207,18 @@ function compile(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   return p;
 }
 
+/** the cell layer's id in the map style */
+export const CELLS = "history-cells";
+
 export interface LayerStats { lastUploadMs: number; lastIdPassMs: number; idPasses: number; uploads: number }
 
 export class HistoryLayer implements CustomLayerInterface {
-  id = "history-cells";
+  id = CELLS;
   type = "custom" as const;
   renderingMode = "2d" as const;
   stats: LayerStats = { lastUploadMs: 0, lastIdPassMs: 0, idPasses: 0, uploads: 0 };
 
   private map: MLMap | null = null;
-  private gl: WebGL2RenderingContext | null = null;
   private idProg: WebGLProgram | null = null;
   private colProg: WebGLProgram | null = null;
   private vao: WebGLVertexArrayObject | null = null;
@@ -251,11 +251,11 @@ export class HistoryLayer implements CustomLayerInterface {
     for (let i = 0; i < this.N; i++) this.stateBuf[i * 4 + 3] = Math.round(geo.land[i] * 255);
   }
 
-  /** The state palette: per state its colour (alpha: 1 culture, 2 rebel), its fill, its vassals' tint and its ink. */
+  /** The state palette: per state its colour (alpha: 1 culture, 2 rebel), its fill and its vassals' tint. */
   setStates(st: HistStates) {
     const n = st.count + 1;
     this.palRows = Math.ceil(n / 256);
-    const pal = new Uint8Array(256 * this.palRows * 4 * 4);
+    const pal = new Uint8Array(256 * this.palRows * 3 * 4);
     const put = (i: number, k: number, hex: string, a = 255) => {
       const [r, g, b] = hexToRgb(hex);
       const o = (((i >> 8) + k * this.palRows) * 256 + (i & 255)) * 4;
@@ -263,11 +263,10 @@ export class HistoryLayer implements CustomLayerInterface {
     };
     for (let k = 0; k < st.count; k++) {
       const i = k + 1, hex = st.colour[k], t = st.type[k];
-      const culture = t === "c", rebel = t === "r";
+      const culture = t === "c", rebel = t === "r", vt = vassalTint(hex);
       put(i, 0, hex, culture ? 1 : rebel ? 2 : 0);
-      put(i, 1, culture ? cultureTint(hex) : rebel ? vassalTint(hex) : hex);
-      put(i, 2, vassalTint(hex));
-      put(i, 3, labelInk(hex));
+      put(i, 1, culture ? cultureTint(hex) : rebel ? vt : hex);
+      put(i, 2, vt);
     }
     this.neutral = hexToRgb(st.neutral);
     this.pal = pal; this.palDirty = true;
@@ -278,7 +277,7 @@ export class HistoryLayer implements CustomLayerInterface {
   refresh() { this.map?.triggerRepaint(); }
 
   onAdd(map: MLMap, gl: WebGL2RenderingContext) {
-    this.map = map; this.gl = gl;
+    this.map = map;
     this.idProg = compile(gl, ID_VS, ID_FS);
     this.colProg = compile(gl, FULL_VS, COLOR_FS);
     for (const n of ["u_matrix", "u_wrap", "u_r"]) this.uni["id." + n] = gl.getUniformLocation(this.idProg, n);
@@ -313,7 +312,7 @@ export class HistoryLayer implements CustomLayerInterface {
     gl.deleteVertexArray(this.vao); gl.deleteVertexArray(this.emptyVao); gl.deleteBuffer(this.centres);
     gl.deleteTexture(this.idTex); gl.deleteTexture(this.stateTex); gl.deleteTexture(this.palTex);
     gl.deleteRenderbuffer(this.depth); gl.deleteFramebuffer(this.fb);
-    this.map = null; this.gl = null;
+    this.map = null;
   }
 
   private nearest(gl: WebGL2RenderingContext) {
@@ -349,7 +348,7 @@ export class HistoryLayer implements CustomLayerInterface {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     if (this.palDirty && this.pal) {
       gl.bindTexture(gl.TEXTURE_2D, this.palTex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, this.palRows * 4, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.pal);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 256, this.palRows * 3, 0, gl.RGBA, gl.UNSIGNED_BYTE, this.pal);
       this.nearest(gl);
       this.palDirty = false;
     }
@@ -423,5 +422,3 @@ export class HistoryLayer implements CustomLayerInterface {
     for (const u of [gl.TEXTURE2, gl.TEXTURE1, gl.TEXTURE0]) { gl.activeTexture(u); gl.bindTexture(gl.TEXTURE_2D, null); }
   }
 }
-
-export { DISC_R };

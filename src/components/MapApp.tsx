@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Map as MLMap } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./timeCapsule.css";
-import { towerSlug, type Tower, type TowerIndex, type TowerRow, type DetailsFile } from "@/lib/types";
-import { loadIndex, loadDetails, resolveRow, norm, detailFor } from "@/lib/client";
-import { createMap, addTowerLayers, rowsToGeoJSON, setTowerData, setSelected, setBasemap, setBoundary, setCapsuleYear, setCapsuleLost, setTowersVisible, type Basemap } from "./towerMap";
+import { towerSlug, resolveRow, type Tower, type TowerIndex, type TowerRow, type DetailsFile } from "@/lib/types";
+import { loadIndex, loadDetails, detailFor } from "@/lib/client";
+import { createMap, addTowerLayers, rowsToGeoJSON, setTowerData, setSelected, setBasemap, setBoundary, setCapsuleYear, setCapsuleLost, setTowersVisible } from "./towerMap";
 import { trackCredit } from "./mapCredit";
 import { boundaryFor } from "@/lib/boundary";
+import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import { setSkyline } from "./skylineLayer";
 import { setFootprint } from "./footprintLayer";
 import { addTowerIcons } from "./towerIcons";
@@ -41,6 +42,22 @@ function panelPadding(): { top: number; right: number; bottom: number; left: num
   return p;
 }
 
+/** A map layer switch remembered per browser: ?<param>=1 or 0 in the address wins, else the stored choice; off by default. */
+function usePersistedToggle(param: string, key: string): [boolean, () => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const q = new URLSearchParams(location.search).get(param);
+    if (q === "1" || q === "0") { setOn(q === "1"); return; }
+    try { if (localStorage.getItem(key) === "1") setOn(true); } catch { /* storage unavailable */ }
+  }, [param, key]);
+  const toggle = useCallback(() => {
+    const next = !on;
+    setOn(next);
+    try { localStorage.setItem(key, next ? "1" : "0"); } catch { /* storage unavailable */ }
+  }, [on, key]);
+  return [on, toggle];
+}
+
 export default function MapApp({ initialTower, initialView }: MapAppProps) {
   const mapEl = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MLMap | null>(null);
@@ -58,10 +75,7 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
   const [chooser, setChooser] = useState<{ ids: number[]; at: { x: number; y: number } } | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [mapReady, setMapReady] = useState(false);
-  const [basemap, setBasemapState] = useState<Basemap>("map");
-  const [skyline, setSkylineOn] = useState(false);
-  /** "Display metro footprint": the built-up land around every city (remembered per browser; ?footprint=1 turns it on). */
-  const [footprint, setFootprintOn] = useState(false);
+  const [basemap, toggleBasemap] = useBasemap();
   /** "Hide towers": every tower marker off, leaving the basemap and the skyline extents (?towers=0 opens the map this way). */
   const [towersHidden, setTowersHidden] = useState(false);
   const [zoomedOut, setZoomedOut] = useState(true);
@@ -162,37 +176,16 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
 
   // ---- basemap: vector map or satellite imagery (remembered per browser) ----
   useEffect(() => {
-    try { if (localStorage.getItem("scrapermap.basemap") === "satellite") setBasemapState("satellite"); } catch { /* storage unavailable */ }
-  }, []);
-  useEffect(() => {
     const map = mapRef.current;
     if (!map || !mapReady) return;
     setBasemap(map, basemap);
-    try { localStorage.setItem("scrapermap.basemap", basemap); } catch { /* storage unavailable */ }
+    saveBasemap(basemap);
   }, [mapReady, basemap]);
 
   // ---- skyline extent: every dense pocket of 5+ towers, in any city (remembered per browser; ?skyline=1 turns it on) ----
-  useEffect(() => {
-    const q = new URLSearchParams(location.search).get("skyline");
-    if (q === "1" || q === "0") { setSkylineOn(q === "1"); return; }
-    try { if (localStorage.getItem("scrapermap.skyline") === "1") setSkylineOn(true); } catch { /* storage unavailable */ }
-  }, []);
-  const toggleSkyline = useCallback(() => {
-    const on = !skyline;
-    setSkylineOn(on);
-    try { localStorage.setItem("scrapermap.skyline", on ? "1" : "0"); } catch { /* storage unavailable */ }
-  }, [skyline]);
+  const [skyline, toggleSkyline] = usePersistedToggle("skyline", "scrapermap.skyline");
   // ---- metro footprint: the built-up land around every city, from ESA WorldCover (remembered per browser; ?footprint=1 turns it on) ----
-  useEffect(() => {
-    const q = new URLSearchParams(location.search).get("footprint");
-    if (q === "1" || q === "0") { setFootprintOn(q === "1"); return; }
-    try { if (localStorage.getItem("scrapermap.footprint") === "1") setFootprintOn(true); } catch { /* storage unavailable */ }
-  }, []);
-  const toggleFootprint = useCallback(() => {
-    const on = !footprint;
-    setFootprintOn(on);
-    try { localStorage.setItem("scrapermap.footprint", on ? "1" : "0"); } catch { /* storage unavailable */ }
-  }, [footprint]);
+  const [footprint, toggleFootprint] = usePersistedToggle("footprint", "scrapermap.footprint");
   // ---- hide towers: per visit, not remembered, so the map never opens empty by surprise ----
   useEffect(() => {
     if (new URLSearchParams(location.search).get("towers") === "0") setTowersHidden(true);
@@ -305,22 +298,14 @@ export default function MapApp({ initialTower, initialView }: MapAppProps) {
       <Nav active="map" />
       <div ref={mapEl} className="map" aria-label="Map of skyscrapers" />
       <div className="topbar">
-        <Search idx={idx} onPick={onSearchPick} norm={norm} />
+        <Search idx={idx} onPick={onSearchPick} />
         <button className={"btn" + (filtersOpen ? " on" : "")} onClick={() => setFiltersOpen(o => !o)} aria-expanded={filtersOpen} title="Filters">
           <svg className="fl-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 5h18l-7 8.5V19l-4 2v-7.5L3 5Z" />
           </svg>
           <span className="fl-label">Filters</span>{idx ? <span className="count">{filteredRows.length.toLocaleString()}</span> : null}
         </button>
-        <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
-          aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            {basemap === "satellite"
-              ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" strokeLinejoin="round" />
-              : <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z" /></>}
-          </svg>
-          <span className="bm-label">{basemap === "satellite" ? "Map" : "Satellite"}</span>
-        </button>
+        <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
         <button className={"btn skyline" + (skyline ? " on" : "")} onClick={toggleSkyline} aria-pressed={skyline}
           title={skyline ? "Hide the skyline extents" : "Display skyline extent: wherever 5 or more towers stand close together"}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">

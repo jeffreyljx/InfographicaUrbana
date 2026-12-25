@@ -7,12 +7,13 @@ import "./metro.css";
 import "./history.css";
 import {
   loadIndex, loadStates, loadGeo, loadChunk, windowFor, Timeline, areas as areasOf, capitalIn,
-  FIRST_YEAR, LAST_YEAR, STATUS_NAME, ST_CONSTITUENT, ST_DIRECT, type HistIndex, type HistStates, type Chunk,
+  FIRST_YEAR, LAST_YEAR, STATUS_NAME, ST_CONSTITUENT, ST_DIRECT, draftWindows, type HistIndex, type HistStates, type Chunk,
 } from "@/lib/history";
 import { CellGrid, xToLng, yToLat, lngToX, latToY } from "@/lib/historyGrid";
 import { HistoryLayer } from "./historyLayer";
 import { HistoryLabels } from "./historyLabels";
 import { createHistoryMap, addHistoryLayers, setCapitals, setHistoryBasemap } from "./historyMap";
+import BasemapButton, { useBasemap, saveBasemap } from "./BasemapButton";
 import HistoryYears from "./HistoryYears";
 import HistoryPanel, { type PanelNow } from "./HistoryPanel";
 import HistorySearch from "./HistorySearch";
@@ -46,7 +47,7 @@ export default function HistoryApp() {
   const [year, setYearState] = useState<number | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [pick, setPick] = useState<number | null>(null);
-  const [basemap, setBasemapState] = useState<"map" | "satellite">("map");
+  const [basemap, toggleBasemap] = useBasemap();
   const [hover, setHover] = useState<Hover | null>(null);
   const [about, setAbout] = useState(false);
   const labels = useRef<HistoryLabels | null>(null);
@@ -88,9 +89,6 @@ export default function HistoryApp() {
     map.on("load", () => setMapReady(true));
     return () => { map.remove(); mapRef.current = null; };
   }, []);
-  useEffect(() => {
-    try { if (localStorage.getItem("scrapermap.basemap") === "satellite") setBasemapState("satellite"); } catch { /* storage unavailable */ }
-  }, []);
 
   useEffect(() => {
     const map = mapRef.current;
@@ -104,7 +102,7 @@ export default function HistoryApp() {
     const map = mapRef.current;
     if (!map || !mapReady || !base || !layersAdded.current) return;
     setHistoryBasemap(map, base.layer, basemap);
-    try { localStorage.setItem("scrapermap.basemap", basemap); } catch { /* storage unavailable */ }
+    saveBasemap(basemap);
   }, [mapReady, base, basemap]);
 
   // ---- the year: load its window, bring the timeline there ----
@@ -285,17 +283,9 @@ export default function HistoryApp() {
         <button className={"btn" + (about ? " on" : "")} onClick={() => setAbout(a => !a)} aria-expanded={about} title="How this map is made">
           <span>About</span>
         </button>
-        <button className={"btn basemap" + (basemap === "satellite" ? " on" : "")} onClick={() => setBasemapState(b => b === "satellite" ? "map" : "satellite")}
-          aria-pressed={basemap === "satellite"} title={basemap === "satellite" ? "Switch to the map" : "Switch to satellite imagery"}>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-            {basemap === "satellite"
-              ? <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Zm0 0v14m6-12v14" strokeLinejoin="round" />
-              : <><circle cx="12" cy="12" r="9" /><path d="M3.5 9h17M3.5 15h17M12 3c2.5 2.6 3.6 5.6 3.6 9s-1.1 6.4-3.6 9c-2.5-2.6-3.6-5.6-3.6-9S9.5 5.6 12 3Z" /></>}
-          </svg>
-          <span className="bm-label">{basemap === "satellite" ? "Map" : "Satellite"}</span>
-        </button>
+        <BasemapButton basemap={basemap} onToggle={toggleBasemap} />
       </div>
-      {about && <About onClose={() => setAbout(false)} built={base?.idx.built} draft={base ? base.idx.windows.filter(w => w.src === "draft").length : 0} fb={st ? st.fb.filter((v, i) => v && st.slug[i]).length : 0} />}
+      {about && <About onClose={() => setAbout(false)} built={base?.idx.built} draft={base ? draftWindows(base.idx.windows) : 0} windows={base?.idx.windows.length ?? 0} fb={st ? st.fb.filter((v, i) => v && st.slug[i]).length : 0} />}
       {hover && st && !pick && (
         <div className="h-tip" style={{ left: hover.x, top: hover.y }}>{hoverText(hover)}</div>
       )}
@@ -320,7 +310,7 @@ export default function HistoryApp() {
   );
 }
 
-function About({ onClose, built, draft, fb }: { onClose: () => void; built?: string; draft: number; fb: number }) {
+function About({ onClose, built, draft, windows, fb }: { onClose: () => void; built?: string; draft: number; windows: number; fb: number }) {
   return (
     <div className="h-about" role="dialog" aria-label="About CartaHistoria">
       <button className="x" onClick={onClose} aria-label="Close">×</button>
@@ -328,7 +318,7 @@ function About({ onClose, built, draft, fb }: { onClose: () => void; built?: str
       <p>Every state&apos;s borders from 6000 BCE to 2026, one year at a time, on a grid of 524,441 hexagons of about 253 km² each (H3 resolution 5) that covers the world&apos;s land.</p>
       <p>The borders start from <a href="https://seshat-db.com/" target="_blank" rel="noopener">Cliopatria</a>, the Seshat Global History Databank&apos;s polity shapes (CC BY 4.0), corrected, split and dated year by year from Wikipedia, read page by page; each state&apos;s page lists the pages behind it.</p>
       <p>A state keeps one colour for life, the conventional one where there is one (Rome red, France blue). A lighter tint of a state&apos;s colour is its vassal; member states (an Imperial Estate, a Soviet republic) keep their own colour inside their realm&apos;s border; hatching in a state&apos;s colour is land it occupies; a blend of two colours with a fine hatch is land they are fighting over; grey is nobody&apos;s land; dotted pastels are archaeological cultures, not states. Land a state gains is outlined in orange for its first year.</p>
-      <p className="muted">Data of {built ?? "…"}{draft ? `; ${draft} of 119 windows are still drafts under review` : ""}{fb ? `, and ${fb.toLocaleString("en-US")} states have a provisional colour` : ""}. Basemap © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>
+      <p className="muted">Data of {built ?? "…"}{draft ? `; ${draft} of ${windows} windows are still drafts under review` : ""}{fb ? `, and ${fb.toLocaleString("en-US")} states have a provisional colour` : ""}. Basemap © OpenFreeMap, OpenMapTiles, OpenStreetMap contributors.</p>
     </div>
   );
 }

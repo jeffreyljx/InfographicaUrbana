@@ -9,6 +9,8 @@ import {
 
 export const usd = (v: number) => `$${v.toLocaleString("en-US")}bn`;
 /** A scale's tick: 0, $500bn, $1.5tn. */
+/** chart ticks in US$ billions */
+export const tickBn = (v: number) => v === 0 ? "0" : usd(v);
 export const tickMoney = (v: number) => v === 0 ? "0" : v >= 1000 ? `$${+(v / 1000).toFixed(2)}tn` : usd(v);
 export const find = <T extends { place: string }>(rows: T[], place: string) => rows.find(r => r.place === place) as T;
 export const sentence = (...parts: (string | null | undefined | false)[]) => parts.filter(Boolean).join(". ").replace(/\.\./g, ".") + ".";

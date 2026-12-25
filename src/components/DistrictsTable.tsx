@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import { SortTh, sortBy, useSort } from "@/components/SortTh";
 import Rank from "@/components/Rank";
+import { fmtHeight } from "@/lib/format";
 
 /** District league table (on /districts/ and each city page), sortable by completed, pipeline, 300 m+ and tallest building. */
 export interface DistrictRow {
@@ -39,7 +40,7 @@ export default function DistrictsTable({ rows, showCity = true, rankLabel = "#" 
           <td className="num"><b>{d.completed}</b></td>
           <td className="num muted">{d.pipeline || "—"}</td>
           <td className="num">{d.supertall || "—"}</td>
-          <td>{d.tallest_name} <span className="muted">{d.tallest_h}{"\u00a0"}m</span></td>
+          <td>{d.tallest_name} <span className="muted">{fmtHeight(d.tallest_h)}</span></td>
         </tr>))}
       </tbody></table></div>
   );

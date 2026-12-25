@@ -1,9 +1,9 @@
 "use client";
 import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import { Map as MLMap, AttributionControl, NavigationControl, ScaleControl, setWorkerUrl, type GeoJSONSource, type MapMouseEvent, type ExpressionSpecification } from "maplibre-gl";
-import { STYLE_URL, warmBasemap, registerOwnLayer } from "./towerMap";
-import { NEVER_YEAR, type MetroData } from "@/lib/metro";
-import { addStructureLayers, setStructureYear, STRUCT_CLICK } from "./metroStructures";
+import type { Map as MLMap, GeoJSONSource, MapMouseEvent, ExpressionSpecification } from "maplibre-gl";
+import { createBaseMap, registerOwnLayer, INK, HALO, NEW_COLOR } from "./basemap";
+import { NEVER_YEAR, stationLabel, type MetroData } from "@/lib/metro";
+import { addStructureLayers, setStructureYear, openIn, STRUCT_CLICK } from "./metroStructures";
 
 /* The /metro map: the same warm basemap (and satellite switch) as the tower map, with every metro line drawn stretch by
  * stretch from the year it opened, station bubbles in their line's colour (an interchange is drawn larger, in ink),
@@ -16,44 +16,19 @@ import { addStructureLayers, setStructureYear, STRUCT_CLICK } from "./metroStruc
  * as one stripe and other colours as stripes side by side. The bundle's members and their opening years ride on each
  * feature (l0…, y0…, x0…), so its width and each stripe's offset follow the year. */
 
-const LAND = "#E6D6CF";
-const BLANK_STYLE = {
-  version: 8 as const,
-  glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
-  sources: {},
-  layers: [{ id: "bg", type: "background" as const, paint: { "background-color": LAND } }],
-};
 /** stretches opened in the chosen year glow in the time capsule's new-this-year orange */
-export const NEW_COLOR = "#E2560F";
-const INK = "#2B1D17";
-const HALO = "#FAF4F1";
+export { NEW_COLOR };
 /** below this zoom the systems show as dots; lines and dots cross-fade around it */
 export const SYSTEM_ZOOM = 6.5;
 
 const LAYERS = ["metro-systems", "metro-casing", "metro-new", "metro-lines", "metro-sel-line", "metro-stations", "metro-sel-station", "metro-station-labels", "metro-system-labels"];
 for (const id of LAYERS) registerOwnLayer(id);
 
-let workerSet = false;
 export function createMetroMap(container: HTMLDivElement, center: [number, number], zoom: number): MLMap {
-  if (!workerSet) { setWorkerUrl("/maplibre/maplibre-gl-worker.mjs"); workerSet = true; }
-  const map = new MLMap({ container, style: STYLE_URL, center, zoom, minZoom: 1.2, maxZoom: 19, attributionControl: false, hash: false });
-  let styleFailed = false;
-  map.on("style.load", () => warmBasemap(map));
-  map.on("error", (e) => {
-    if (styleFailed || map.isStyleLoaded()) return;
-    const err = (e as unknown as { error?: Error & { url?: string } }).error;
-    if (!err?.url || !err.url.startsWith(STYLE_URL)) return;
-    styleFailed = true;
-    map.setStyle(BLANK_STYLE as unknown as string);
+  return createBaseMap(container, center, zoom, {
+    options: { minZoom: 1.2, maxZoom: 19 },
+    attribution: 'Metro lines and stations © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · opening dates from Wikipedia',
   });
-  map.addControl(new AttributionControl({
-    compact: true,
-    customAttribution: 'Metro lines and stations © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · opening dates from Wikipedia',
-  }), "bottom-right");
-  map.addControl(new ScaleControl({ maxWidth: 120, unit: "metric" }), "bottom-right");
-  map.addControl(new NavigationControl({ showCompass: false }), "bottom-left");
-  (window as unknown as { __map?: MLMap }).__map = map;
-  return map;
 }
 
 /** One drawn stripe: the lines on its piece of corridor as [line, year its stretch there opened, year the line closed],
@@ -67,7 +42,7 @@ let states: (StripeState | undefined)[] = [];
 /** Track as features: one per stripe of a bundle (lines of one colour on one piece of corridor), carrying only its
  *  colour; what it shows in a year (width, offset, glow) is set as feature state by setMetroYear. Without bundles in
  *  the data, each line's own runs of track, as one-line bundles. */
-export function trackFeatures(d: MetroData): FeatureCollection<LineString> {
+function trackFeatures(d: MetroData): FeatureCollection<LineString> {
   const pieces: { coords: [number, number][]; members: [number, number][] }[] = d.bundles.length ? d.bundles
     : d.tracks.flatMap(t => t.runs.map(r => ({ coords: t.coords.slice(r.from, r.to + 1), members: [[t.line, r.year]] as [number, number][] })));
   stripes = []; states = [];
@@ -127,18 +102,18 @@ function lineOfStripe(id: number): number | null {
 }
 
 /** Stations: i index, y first year, y2 year it became an interchange, x closing year, c colour of its first line, n label. */
-export function stationFeatures(d: MetroData): FeatureCollection<Point> {
+function stationFeatures(d: MetroData): FeatureCollection<Point> {
   return {
     type: "FeatureCollection",
     features: d.stations.map(st => ({
       type: "Feature", id: st.i, geometry: { type: "Point", coordinates: [st.lon, st.lat] },
-      properties: { i: st.i, y: st.firstYear, y2: st.interYear, x: st.closeYear, c: d.lines[st.lines[0][0]].colour, n: st.en || st.name },
+      properties: { i: st.i, y: st.firstYear, y2: st.interYear, x: st.closeYear, c: d.lines[st.lines[0][0]].colour, n: stationLabel(st) },
     })),
   };
 }
 
 /** Systems as dots for the world view, sized by the km open in the chosen year (none drawn before a system opens). */
-export function systemFeatures(d: MetroData, kmBySys: number[]): FeatureCollection<Point> {
+function systemFeatures(d: MetroData, kmBySys: number[]): FeatureCollection<Point> {
   return {
     type: "FeatureCollection",
     features: d.systems.filter(s => s.placed && kmBySys[s.i] > 0.05).map(s => ({
@@ -271,14 +246,15 @@ export function setMetroYear(map: MLMap, year: number, line: number | null) {
     map.setFeatureState({ source: "metro-track", id }, st as unknown as Record<string, number>);
     states[id] = st;
   }
-  const open: ExpressionSpecification = ["all", ["<=", ["get", "y"], year], [">", ["get", "x"], year]];
+  const open = openIn(year);
   map.setFilter("metro-stations", open);
   map.setFilter("metro-station-labels", open);
   // a station two open lines meet at is drawn as an interchange: larger, with an ink ring
-  map.setPaintProperty("metro-stations", "circle-stroke-color", ["case", ["<=", ["get", "y2"], year], INK, ["get", "c"]]);
+  const inter: ExpressionSpecification = ["<=", ["get", "y2"], year];
+  map.setPaintProperty("metro-stations", "circle-stroke-color", ["case", inter, INK, ["get", "c"]]);
   setStructureYear(map, year);
   map.setPaintProperty("metro-stations", "circle-radius", ["interpolate", ["linear"], ["zoom"],
-    9.5, ["case", ["<=", ["get", "y2"], year], 2.6, 1.8], 12, ["case", ["<=", ["get", "y2"], year], 4.6, 3.4], 15, ["case", ["<=", ["get", "y2"], year], 8, 6]]);
+    9.5, ["case", inter, 2.6, 1.8], 12, ["case", inter, 4.6, 3.4], 15, ["case", inter, 8, 6]]);
 }
 
 export function setSystemDots(map: MLMap, d: MetroData, kmBySys: number[]) {
@@ -289,4 +265,3 @@ export function setSelectedStation(map: MLMap, station: number | null) {
   if (map.getLayer("metro-sel-station")) map.setFilter("metro-sel-station", ["==", ["get", "i"], station ?? -1]);
 }
 
-export { NEVER_YEAR };

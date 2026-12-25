@@ -3,6 +3,7 @@ import Shell from "@/components/Shell";
 import SkylineControls, { type SkylineSortKey } from "@/components/SkylineControls";
 import { getCitySkylines, type CitySkylines } from "@/lib/skylines";
 import "@/components/skylines.css";
+import { fmtCount as fmt } from "@/lib/format";
 
 const CITIES = getCitySkylines();
 const SKYLINES = CITIES.reduce((n, c) => n + c.skylines.length, 0);
@@ -11,7 +12,6 @@ export const metadata: Metadata = {
   description: `The skylines of ${CITIES.length} cities, each drawn where it stands in its city and all at one scale, to compare their shapes and sizes, each tagged with its towers of 150 m+ and its tallest building.`,
 };
 
-const fmt = (n: number) => n.toLocaleString("en-US");
 const km2 = (v: number) => v.toFixed(v < 10 ? 2 : 1);
 const UNFINISHED: Record<string, string> = { "Under construction": "under construction", "Architecturally topped out": "topped out", "Structurally topped out": "topped out" };
 
